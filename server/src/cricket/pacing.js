@@ -1,11 +1,12 @@
 /**
  * How long to wait before the next delivery of the always-live match.
  *
- * The brief requires at least one ball every 3 s, so the gap is capped at 2.9 s, but it still
+ * The brief requires at least one ball every 3 s, so the gap is capped at 2.75 s, but it still
  * breathes like a real match: quick after dots and singles, a beat longer after a boundary,
  * the longest after a wicket or the end of an over.
  */
-const CONTRACT_CAP_MS = 2900;
+// 250 ms of headroom for the db write and publish that happen before the next timer starts
+const CONTRACT_CAP_MS = 2750;
 
 export function contractDelay(baseMs, last, rnd = Math.random) {
   let factor = 0.8 + 0.2 * rnd();

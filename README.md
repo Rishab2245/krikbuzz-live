@@ -4,7 +4,7 @@
 
 **Live:** https://krikbuzz-live-d0ae.onrender.com · **Metrics:** [/api/metrics](https://krikbuzz-live-d0ae.onrender.com/api/metrics) · **Health:** [/api/health/details](https://krikbuzz-live-d0ae.onrender.com/api/health/details)
 
-A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.9 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
+A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.75 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
 - **Stack:** Node 22 + Express 5, `ws`, Postgres (embedded PGlite locally, any Postgres in production), optional Redis pub/sub, React 19 + Vite, any OpenAI-compatible LLM (Groq, Gemini, OpenRouter, Ollama...)
 - **Tests:** 111 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus a 50-client load test that CI runs against the real server on every push
@@ -29,7 +29,7 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 
 ### Match pace
 
-The brief requires at least one ball every 3 seconds, so the gap is capped at 2.9 s, but it isn't a metronome: 2.0–2.5 s after ordinary balls, a beat longer after a boundary, the longest after a wicket or at the end of an over (`server/src/cricket/pacing.js`).
+The brief requires at least one ball every 3 seconds, so the gap is capped at 2.75 s (leaving room for the database write), but it isn't a metronome: 2.0–2.5 s after ordinary balls, a beat longer after a boundary, the longest after a wicket or at the end of an over (`server/src/cricket/pacing.js`).
 
 ## Quick start
 
