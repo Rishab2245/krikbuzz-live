@@ -1,9 +1,35 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball every 2.5 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
+[![ci](https://github.com/Rishab2245/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/Rishab2245/krikbuzz-live/actions/workflows/ci.yml)
+
+**Live:** https://krikbuzz-live-d0ae.onrender.com · **Metrics:** [/api/metrics](https://krikbuzz-live-d0ae.onrender.com/api/metrics) · **Health:** [/api/health/details](https://krikbuzz-live-d0ae.onrender.com/api/health/details)
+
+A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.9 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
 - **Stack:** Node 22 + Express 5, `ws`, Postgres (embedded PGlite locally, any Postgres in production), optional Redis pub/sub, React 19 + Vite, any OpenAI-compatible LLM (Groq, Gemini, OpenRouter, Ollama...)
-- **Tests:** 91 server tests (unit, contract, WebSocket replay, two-instance scale-out) plus a 50-client load test script
+- **Tests:** 111 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus a 50-client load test that CI runs against the real server on every push
+
+## What a fan sees
+
+| Feature | What it does |
+|---|---|
+| Live scoreboard | score, run rates, target and required rate, batters and bowler, this over, **live win probability bar** |
+| Ball-by-ball feed | AI commentary per ball, end-of-over cards with runs in the over, **filters: All / Wickets & boundaries / Overs**, AI innings summaries with 3 highlights |
+| Celebrations | "FOUR!", "SIX!" and "WICKET!" bursts on the scoreboard (switched off under `prefers-reduced-motion`), screen-reader announcements |
+| Scorecard | batting, bowling, extras, fall of wickets, **partnership bars** |
+| Charts | **win-probability worm** across both innings, **worm** (cumulative runs with wicket markers), **Manhattan** (runs per over) |
+| Predict & Leaders | pick the runs bucket for an upcoming over, locked when the over starts, 10/3/0 points, live leaderboard |
+| Chat | rate limited (5 per 10 s), two-layer moderation (local filter + AI), 422 with a reason |
+| Ask the match | grounded answers from the scorecard, refusals for anything it can't know, voice input and read-aloud |
+| Extras | dark mode (follows the system), share the score (Web Share or clipboard), wicket push alerts, installable PWA that opens offline |
+
+### Win probability: computed, never guessed
+
+`server/src/cricket/winprob.js` (shared with the client) replays the rest of the match hundreds of times from the current state using the **same ball-outcome model the simulator bowls with**, and counts who wins. No LLM is involved and the result is seeded, so the same state always gives the same number. Tests check it's near 50% before the first ball, monotonic in wickets, above 95% when 1 run is needed off 6 balls, and exactly 0 or 100% once the match is decided.
+
+### Match pace
+
+The brief requires at least one ball every 3 seconds, so the gap is capped at 2.9 s, but it isn't a metronome: 2.0–2.5 s after ordinary balls, a beat longer after a boundary, the longest after a wicket or at the end of an over (`server/src/cricket/pacing.js`).
 
 ## Quick start
 
@@ -139,7 +165,7 @@ Measured locally, one instance served 50 clients with p99 latency of 7 ms (see T
 ## Testing
 
 ```bash
-npm test                                              # 91 tests, ~15 s, no external services needed
+npm test                                              # 111 tests, ~15 s, no external services needed
 node server/scripts/loadtest.js http://localhost:4000 50 30
 LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 ```
@@ -152,6 +178,21 @@ LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 | `predictions-chat.test.js` | locking, duplicates under a parallel burst, 10/3/0 scoring, leaderboard, chat 401/201/422/429 |
 | `ai.test.js` | intent routing, grounded answers, refusals, rejection of invented or misplaced numbers, moderation layers, commentary queue never blocking |
 | `scaleout.test.js` | two instances over Redis pub/sub: one simulator leader, cross-instance fan-out and replay, shared chat rate limit |
+| `winprob.test.js` | win-probability model sanity and determinism, chart series, partnerships adding up to the innings total |
+| `pacing.test.js` | the ball gap never reaches 3 s at the default pace, and is longer after wickets than dots |
+| `metrics.test.js` | `/api/metrics` counts fan-out, socket writes, chat outcomes and Ask sources |
+
+CI (`.github/workflows/ci.yml`) runs the suite, builds the client, boots the real server and runs a 40-client load test with reconnects on every push.
+
+Load test against the deployed Render instance (50 clients for 45 s from India to Oregon; 17 dropped and reconnected mid-test):
+
+```
+latency ms  p50=153  p95=211  p99=225  max=339
+deliveries over 1000ms: 0
+every client ended on the same latest seq (202): true
+ordering: no gaps, no duplicates
+PASS
+```
 
 Load test result on a laptop (50 clients for 30 s; 17 clients dropped and reconnected mid-test):
 
@@ -163,9 +204,24 @@ ordering: no gaps, no duplicates
 PASS
 ```
 
+## Observability
+
+`GET /api/metrics` serves Prometheus text with no extra dependency (`server/src/metrics.js`):
+
+| Metric | Why it matters |
+|---|---|
+| `krikbuzz_ball_fanout_seconds` (histogram) | time from ball creation to the last socket write: the < 1 s requirement as an alertable number |
+| `krikbuzz_ws_connections`, `krikbuzz_ws_messages_sent_total` | load per instance, for autoscaling |
+| `krikbuzz_ws_slow_consumers_dropped_total` | sockets cut off for falling more than 1 MB behind |
+| `krikbuzz_commentary_total{source}` | AI vs template commentary: a rising template share means the LLM is slow or down |
+| `krikbuzz_chat_messages_total{result}` | posted / blocked / rate limited |
+| `krikbuzz_ask_total{source,refused}` | how often Ask answers from data, rephrases with AI, or refuses |
+
+`GET /api/health/details` shows the instance, database, bus, LLM status and simulator state.
+
 ## Deploy
 
-- **Render:** `render.yaml` sets up a free web service plus a free Postgres. Set `LLM_API_KEY` and `ADMIN_PASSWORD` in the dashboard. Free web services sleep after 15 minutes without inbound traffic, so the server pings its own public URL (`RENDER_EXTERNAL_URL`) every 10 minutes to keep the match live. On a paid plan, set `KEEP_ALIVE=off`.
+- **Render:** `render.yaml` sets up a free web service plus a free Postgres. Render generates `JWT_SECRET` and `ADMIN_PASSWORD`; add `LLM_API_KEY` in the dashboard to turn the AI on. Free web services sleep after 15 minutes without inbound traffic, so the server pings its own public URL (`RENDER_EXTERNAL_URL`) every 10 minutes to keep the match live. On a paid plan, set `KEEP_ALIVE=off`.
 - **Docker:** `docker compose up --build` runs two API instances, nginx, Postgres and Redis on http://localhost:8080 (G1).
 - **Any Node host:** `npm run install:all && npm run build && npm start`, with `DATABASE_URL`, `JWT_SECRET` and the LLM variables set.
 
@@ -180,12 +236,12 @@ PASS
 
 ```
 server/src
-  cricket/     sim.js (state machine), scorecard.js (shared with client), teams.js
+  cricket/     sim.js (state machine), scorecard.js and winprob.js (shared with client), pacing.js, teams.js
   realtime/    bus.js (memory / redis), hub.js (websocket fan-out + replay)
   ai/          llm.js, commentary.js, ask.js, moderation.js, summary.js
   engine.js    drives the demo match; write -> publish -> async side jobs
   liveState.js per-instance cache of the current game's scorecard
-  predictions.js, push.js, auth.js, app.js (routes), server.js (wiring)
+  predictions.js, push.js, auth.js, metrics.js, app.js (routes), server.js (wiring)
 server/test    vitest suites (see above)
 server/scripts loadtest.js, llm-smoke.js
 client/src     React app: useMatchFeed.js (fetch + socket + reconnect), components/
