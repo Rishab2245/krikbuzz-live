@@ -148,7 +148,7 @@ export default function App() {
       <a className="skip-link" href="#main">Skip to match</a>
       <header className="topbar">
         <div className="brand">
-          <img src="/icon.svg" alt="" width="28" height="28" />
+          <img className="brand-logo" src="/logo.png" alt="" width="40" height="40" />
           <span>Krikbuzz <em>Live</em></span>
         </div>
         <span className={`conn conn-${feed.conn}`} role="status" aria-label={`Connection: ${CONN_LABEL[feed.conn]}`}>

@@ -364,10 +364,11 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 @media (max-width: 420px) {
   .topbar { gap: 8px; padding-inline: 10px; }
   .brand { font-size: 0.98rem; }
-  .brand img { width: 24px; height: 24px; }
+  .brand img { width: 34px; height: 34px; }
   .conn { padding: 3px 6px; }
   .conn-text { display: none; }
   .topbar-actions { gap: 6px; }
   .topbar .btn-small { padding-inline: 10px; }
 }
 
+.brand-logo { width: 40px; height: 40px; padding: 3px; border-radius: 50%; background: var(--cream); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); object-fit: contain; }

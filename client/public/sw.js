@@ -1,9 +1,9 @@
 /* Krikbuzz service worker: offline scorecard (PWA bonus) + wicket push notifications */
-const SHELL = 'kb-shell-v1';
+const SHELL = 'kb-shell-v2';
 const DATA = 'kb-data-v1';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'])));
+  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/logo.png', '/favicon.ico', '/icon-192.png'])));
   self.skipWaiting();
 });
 
