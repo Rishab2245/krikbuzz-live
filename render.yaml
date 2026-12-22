@@ -22,13 +22,13 @@ services:
       - key: ADMIN_EMAIL
         value: admin@krikbuzz.test
       - key: ADMIN_PASSWORD
-        sync: false
+        generateValue: true
       - key: LLM_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: LLM_MODEL
         value: llama-3.1-8b-instant
-      - key: LLM_API_KEY
-        sync: false
+      # Add LLM_API_KEY (e.g. a Groq key) in the dashboard. Without it the AI features
+      # use grounded templates instead of calling the model.
 
 databases:
   - name: krikbuzz-db

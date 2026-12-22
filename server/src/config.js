@@ -47,6 +47,8 @@ export function loadConfig(overrides = {}) {
     corsOrigin: env.CORS_ORIGIN || '*',
     ...overrides,
   };
-  cfg.llmEnabled = Boolean(cfg.llmBaseUrl && cfg.llmModel);
+  // A hosted provider needs a key; a local one (Ollama, LM Studio) does not.
+  const localLlm = /\/\/(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal|ollama)(?=[:/]|$)/.test(cfg.llmBaseUrl);
+  cfg.llmEnabled = Boolean(cfg.llmBaseUrl && cfg.llmModel && (cfg.llmApiKey || localLlm));
   return cfg;
 }
