@@ -1,0 +1,78 @@
+/**
+ * Two-layer chat moderation:
+ *  1. a fast local filter (abuse, slurs, threats, common Hindi/Hinglish gaalis, leetspeak),
+ *     which works with no LLM and catches the obvious cases in microseconds
+ *  2. an LLM classifier for everything else (insults, harassment, hate phrased politely)
+ * If the LLM is down we fail open for messages that passed layer 1: chat stays usable and
+ * the local filter is still the safety net. That trade-off is documented in the README.
+ */
+
+const BLOCKLIST = [
+  'fuck', 'fck', 'fuk', 'shit', 'bitch', 'bastard', 'asshole', 'dick', 'cunt', 'whore', 'slut',
+  'motherfucker', 'retard', 'nigger', 'nigga', 'faggot',
+  'chutiya', 'chutiye', 'madarchod', 'bhenchod', 'behenchod', 'bhosdike', 'bhosdi', 'gandu', 'randi', 'harami',
+  'lavde', 'lund', 'bsdk',
+];
+const THREATS = [/\bi('?ll| will)? ?kill (you|u)\b/, /\bgo die\b/, /\bkys\b/, /\brape\b/];
+
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
+
+export function normalise(text) {
+  return String(text)
+    .toLowerCase()
+    .replace(/[013457@$!]/g, (c) => LEET[c] || c)
+    .replace(/(.)\1{2,}/g, '$1$1') // fuuuuck -> fuuck
+    .replace(/[^a-z\s]/g, ' ');
+}
+
+export function localModeration(text) {
+  const norm = normalise(text);
+  // join spelled-out letters back together: "f u c k" -> "fuck"
+  const tokens = [];
+  let letters = '';
+  for (const t of norm.split(/\s+/).filter(Boolean)) {
+    if (t.length === 1) {
+      letters += t;
+      continue;
+    }
+    if (letters) tokens.push(letters);
+    letters = '';
+    tokens.push(t);
+  }
+  if (letters) tokens.push(letters);
+  const words = tokens.flatMap((w) => [w, w.replace(/(.)\1/g, '$1')]);
+  for (const bad of BLOCKLIST) {
+    const hit = bad.length <= 4 ? words.some((w) => w === bad || w === `${bad}s`) : words.some((w) => w.includes(bad));
+    if (hit) return { allowed: false, reason: 'abusive language' };
+  }
+  if (words.some((w) => /^(fuck|fuk|fck)/.test(w))) return { allowed: false, reason: 'abusive language' };
+  if (THREATS.some((re) => re.test(norm))) return { allowed: false, reason: 'threat or harassment' };
+  return { allowed: true, reason: null };
+}
+
+const SYSTEM = `You are a strict moderator for a family-friendly live cricket fan chat.
+Block messages containing: abuse or insults aimed at people (players, fans, umpires), hate or slurs (any language, including Hindi/Hinglish), sexual content, threats, or doxxing.
+Allow: banter, criticism of play, excitement, mild frustration ("what a terrible shot"), cricket talk.
+Reply with JSON only: {"allowed": true|false, "reason": "<short reason>"}`;
+
+export function createModerator({ llm, log = console }) {
+  return async function moderate(text) {
+    const local = localModeration(text);
+    if (!local.allowed) return { ...local, layer: 'local' };
+    if (!llm) return { allowed: true, reason: null, layer: 'local' };
+    try {
+      const out = await llm.json(
+        [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: text },
+        ],
+        { maxTokens: 40, temperature: 0, timeoutMs: 3500 },
+      );
+      if (out && out.allowed === false) return { allowed: false, reason: out.reason || 'flagged by moderation', layer: 'ai' };
+      return { allowed: true, reason: null, layer: 'ai' };
+    } catch (err) {
+      log.debug?.('moderation llm failed, failing open', err.message);
+      return { allowed: true, reason: null, layer: 'local' };
+    }
+  };
+}
