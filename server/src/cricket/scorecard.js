@@ -18,6 +18,7 @@ function emptyInnings(ball) {
     fallOfWickets: [],
     overRuns: [],
     partnership: { runs: 0, balls: 0 },
+    partnerships: [],
     target: null,
   };
 }
@@ -92,6 +93,12 @@ export function computeScorecard(balls, oversPerInnings = null) {
       inn.extras.total += b.extras;
     }
 
+    if (!inn.openPartnership) {
+      inn.openPartnership = { wicket: inn.wickets + 1, runs: 0, balls: 0, batters: [b.batter, b.nonStriker], unbroken: true };
+      inn.partnerships.push(inn.openPartnership);
+    }
+    inn.openPartnership.runs += b.total;
+    if (b.legal) inn.openPartnership.balls += 1;
     inn.partnership.runs += b.total;
     if (b.legal) inn.partnership.balls += 1;
 
@@ -112,6 +119,8 @@ export function computeScorecard(balls, oversPerInnings = null) {
         player: b.wicket.playerOut,
       });
       inn.partnership = { runs: 0, balls: 0 };
+      inn.openPartnership.unbroken = false;
+      inn.openPartnership = null;
     }
     if (b.result) result = b.result;
   }
@@ -121,6 +130,7 @@ export function computeScorecard(balls, oversPerInnings = null) {
     inn.overs = oversLabel(inn.legalBalls);
     inn.runRate = runRate(inn.runs, inn.legalBalls);
     inn.overRuns = inn.overRuns.filter(Boolean);
+    delete inn.openPartnership;
     for (const bt of inn.batters) {
       bt.strikeRate = bt.balls ? Math.round((bt.runs / bt.balls) * 10000) / 100 : 0;
     }

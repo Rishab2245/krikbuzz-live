@@ -6,6 +6,7 @@ export const DEMO_TEAMS = [
   {
     name: 'Bengaluru Blazers',
     short: 'BLZ',
+    color: '#e8590c',
     players: [
       'Aarav Mehta', 'Kabir Rao', 'Rohan Iyer', 'Vihaan Shetty', 'Ishaan Kulkarni', 'Arjun Nair',
       'Dev Malhotra', 'Siddharth Bose', 'Nikhil Pillai', 'Pranav Joshi', 'Manav Desai',
@@ -14,6 +15,7 @@ export const DEMO_TEAMS = [
   {
     name: 'Kolkata Kites',
     short: 'KIT',
+    color: '#1c7ed6',
     players: [
       'Aditya Sen', 'Rahul Ghoshal', 'Sameer Banerjee', 'Kunal Dutta', 'Ayaan Chatterjee', 'Tanmay Roy',
       'Vikram Saha', 'Harsh Mitra', 'Omkar Das', 'Ritwik Pal', 'Farhan Ali',
@@ -30,3 +32,4 @@ export function demoMatchRow(oversPerInnings) {
     overs_per_innings: oversPerInnings,
   };
 }
+

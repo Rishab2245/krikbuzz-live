@@ -1,3 +1,29 @@
+import { teamColor } from '../teams.js';
+
+function Partnerships({ inn }) {
+  if (!inn.partnerships?.length) return null;
+  const max = Math.max(...inn.partnerships.map((p) => p.runs), 1);
+  return (
+    <div className="partnerships">
+      <h4 className="sub-title">Partnerships</h4>
+      <ol>
+        {inn.partnerships.map((p) => (
+          <li key={p.wicket}>
+            <span className="pship-who">
+              <span className="pship-wkt num">{p.wicket}</span>
+              {p.batters.join(' & ')}{p.unbroken ? <span className="tag">unbroken</span> : null}
+            </span>
+            <span className="pship-bar" aria-hidden="true">
+              <span style={{ width: `${(p.runs / max) * 100}%`, background: teamColor(inn.battingTeam) }} />
+            </span>
+            <span className="num pship-runs">{p.runs} <span className="muted">({p.balls})</span></span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function ScorecardView({ scorecard }) {
   if (!scorecard.innings.length) return <p className="empty">The scorecard fills in once the first ball is bowled.</p>;
   return (
@@ -59,6 +85,7 @@ export default function ScorecardView({ scorecard }) {
               {inn.fallOfWickets.map((f) => `${f.runs}-${f.wicket} (${f.player}, ${f.overs})`).join(', ')}
             </p>
           )}
+          <Partnerships inn={inn} />
         </section>
       ))}
     </div>
