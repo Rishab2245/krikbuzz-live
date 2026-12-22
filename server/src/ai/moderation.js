@@ -52,7 +52,10 @@ export function localModeration(text) {
 
 const SYSTEM = `You are a strict moderator for a family-friendly live cricket fan chat.
 Block messages containing: abuse or insults aimed at people (players, fans, umpires), hate or slurs (any language, including Hindi/Hinglish), sexual content, threats, or doxxing.
-Allow: banter, criticism of play, excitement, mild frustration ("what a terrible shot"), cricket talk.
+Allow: banter, criticism of play or of decisions, excitement, mild frustration, sarcasm and cricket talk.
+Examples to ALLOW: "what a terrible shot", "umpire is blind lol", "our bowlers are useless today", "Kites fans crying now 😂".
+Examples to BLOCK: "you are a stupid idiot", "go die", slurs about religion, caste, region or gender, sexual remarks.
+When unsure, allow.
 Reply with JSON only: {"allowed": true|false, "reason": "<short reason>"}`;
 
 export function createModerator({ llm, log = console }) {

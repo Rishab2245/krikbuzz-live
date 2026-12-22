@@ -1,4 +1,4 @@
-import { numbersAreGrounded } from './llm.js';
+import { numbersIn } from './llm.js';
 
 const surname = (n) => String(n).split(' ').slice(-1)[0];
 const pickBy = (seq, arr) => arr[Math.abs(seq) % arr.length];
@@ -51,9 +51,39 @@ function factsFor(b) {
   };
 }
 
+/**
+ * Checks an LLM line against the delivery. Two layers:
+ *  - numbers: the only digits allowed are the exact score ("14/1"), the over ("1.4"),
+ *    the overs after the ball, the target, and the runs/extras off this ball. A number that
+ *    is real but attached to the wrong thing ("unbeaten on 14" when 14 is the team score)
+ *    is therefore rejected too.
+ *  - claims: words that assert an event (six, four, wicket, dot, wide, no-ball) must match it.
+ */
+export function lineMatchesBall(text, b) {
+  let rest = ` ${text} `;
+  for (const token of [`${b.score.runs}/${b.score.wickets}`, `${b.score.runs}-${b.score.wickets}`, b.label, b.score.overs]) {
+    rest = rest.split(token).join(' ');
+  }
+  const loose = new Set([b.runs, b.extras, b.total, b.score.target].filter((n) => n != null && n > 0));
+  if (!numbersIn(rest).every((n) => loose.has(n))) return false;
+
+  const t = text.toLowerCase();
+  const has = (re) => re.test(t);
+  if (has(/\bsix(es)?\b|\bmaximum\b/) && b.boundary !== 6) return false;
+  if (has(/\bfour\b/) && b.boundary !== 4) return false;
+  const wicketWords = /\b(wicket|bowled him|caught|lbw|stumped|run out|dismiss\w*|departs|gone|breakthrough|walks back)\b/;
+  if (has(wicketWords) && !b.wicket) return false;
+  if (b.wicket && !has(wicketWords) && !has(/\bout\b/)) return false;
+  if (has(/\bdot\b|\bno run\b/) && b.total > 0) return false;
+  if (has(/\bwide\b(?!\s+(of|outside|long|mid))/) && b.extraType !== 'wd') return false; // "wide of deep square" is fine
+  if (has(/no[- ]ball|overstep/) && b.extraType !== 'nb') return false;
+  return true;
+}
+
 const SYSTEM = `You are a lively T20 cricket radio commentator.
 Write exactly ONE line (max 22 words) describing the delivery in the JSON facts.
-Rules: use ONLY the facts given. Do not invent players, fielding positions that contradict the facts, records, or any number that is not in the facts.
+Rules: use ONLY the facts given. Do not invent players, records, or any number that is not in the facts.
+Do not mention any batter's or bowler's personal score: you are not given it. If you mention the score, write it exactly as scoreAfterBall.
 No hashtags, no emojis, no quotes. Output only the line.`;
 
 /**
@@ -90,7 +120,7 @@ export function createCommentator({ llm, store, bus, rosterNames = [], log = con
       const line = out.split('\n').map((l) => l.trim()).find(Boolean) || '';
       const clean = line.replace(/^["']|["']$/g, '');
       if (!clean || clean.length > 220) return fallback;
-      if (!numbersAreGrounded(clean, facts)) return fallback;
+      if (!lineMatchesBall(clean, ball)) return fallback;
       if (!knownNamesOk(clean, facts)) return fallback;
       return { text: clean, source: 'ai' };
     } catch (err) {

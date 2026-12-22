@@ -20,6 +20,7 @@ const INTENTS = [
   ['result', /\b(who won|who has won|result|winner|won the match)\b/],
   ['predict', /\b(who will win|going to win|will .* win|prediction|predict|favourite|favorite)\b/],
   ['top_scorer', /\b(top|highest|leading|best)\s*(run)?\s*(scorer|score|batter|batsman|bat)\b|\bmost runs\b|\btop[- ]scorer\b/],
+  ['economy', /\b(most economical|economy|cheapest bowler|tightest)\b/],
   ['best_bowler', /\b(most wickets|best bowl\w*|top bowler|leading wicket|wicket[- ]taker|best figures|best spell)\b/],
   ['required', /\b(need|needs|needed|target|required|to win|chase|chasing|rrr|asking rate)\b/],
   ['run_rate', /\b(run ?rate|crr|rpo|runs per over|scoring rate)\b/],
@@ -32,7 +33,7 @@ const INTENTS = [
   ['this_over', /\b(this over|last over|current over|previous over)\b/],
   ['at_crease', /\b(who('?s| is) (batting|bowling|on strike|at the crease)|batting now|bowling now|at the crease|current (batters?|bowler))\b/],
   ['wickets', /\b(how many wickets|wickets (have )?(fallen|down|lost)|wickets)\b/],
-  ['score', /\b(score|total|how many runs|runs (have|did) (they|we)|what('?s| is) the score|scorecard|status)\b/],
+  ['score', /\b(score|total|how many runs|runs (have|did) (they|we)|what('?s| is) the score|scorecard|status|situation|update)\b|\bhow('?s| is| are) .*\bgoing\b/],
 ];
 
 const OUT_OF_SCOPE = /\b(weather|pitch report|career|average|ranking|last season|previous match|world cup|ipl|salary|net worth|age|born|stadium capacity|tickets?|odds|bet|betting)\b/;
@@ -118,6 +119,13 @@ export function answerFromData(intent, card, { question = '', player = null } = 
         return { text: `No bowler has taken a wicket yet. The most economical is ${fmtBowl(best)} for ${best.team}.`, facts: best };
       }
       return { text: `The best bowler so far is ${fmtBowl(best)} for ${best.team}.`, facts: best };
+    }
+    case 'economy': {
+      const all = innings.flatMap((i) => i.bowlers.map((b) => ({ ...b, team: i.bowlingTeam }))).filter((b) => b.legalBalls >= 6);
+      if (!all.length) return { text: 'No bowler has completed an over yet.', facts: {} };
+      all.sort((a, b) => a.economy - b.economy || b.wickets - a.wickets);
+      const best = all[0];
+      return { text: `The most economical bowler is ${best.name} for ${best.team}: ${best.runs} runs off ${best.overs} overs, economy ${best.economy.toFixed(2)}.`, facts: best };
     }
     case 'run_rate': {
       const text = innings.map((i) => `${i.battingTeam}: run rate ${i.runRate.toFixed(2)} (${i.runs} runs in ${ov(i)})`).join('; ') + '.';
@@ -212,7 +220,7 @@ export function answerFromData(intent, card, { question = '', player = null } = 
 }
 
 const ROUTER_SYSTEM = `You route cricket questions about ONE live match to a data lookup.
-Allowed intents: score, wickets, top_scorer, best_bowler, run_rate, required, sixes, fours, extras, last_wicket, partnership, expensive_over, this_over, at_crease, result, player, unsupported.
+Allowed intents: score, wickets, top_scorer, best_bowler, economy, run_rate, required, sixes, fours, extras, last_wicket, partnership, expensive_over, this_over, at_crease, result, player, unsupported.
 Use "unsupported" for anything that needs data beyond this match's ball-by-ball record (career stats, history, weather, opinions, predicting the winner, anything not about this match).
 Reply with JSON only: {"intent": "...", "player": "<exact name from roster or null>"}`;
 
@@ -233,7 +241,7 @@ export function createAsk({ llm, log = console }) {
           ],
           { maxTokens: 60, temperature: 0, timeoutMs: 5000 },
         );
-        const allowed = ['score', 'wickets', 'top_scorer', 'best_bowler', 'run_rate', 'required', 'sixes', 'fours', 'extras', 'last_wicket', 'partnership', 'expensive_over', 'this_over', 'at_crease', 'result', 'player', 'unsupported'];
+        const allowed = ['score', 'wickets', 'top_scorer', 'best_bowler', 'economy', 'run_rate', 'required', 'sixes', 'fours', 'extras', 'last_wicket', 'partnership', 'expensive_over', 'this_over', 'at_crease', 'result', 'player', 'unsupported'];
         if (allowed.includes(routed.intent)) intent = routed.intent;
         if (routed.player && roster.includes(routed.player)) player = routed.player;
       } catch (err) {

@@ -1,9 +1,9 @@
-import { numbersAreGrounded } from './llm.js';
+import { numbersIn } from './llm.js';
 
 /**
  * G2: innings summary with 3 highlights. Highlights are picked by code from the
- * scorecard (top bat, best spell, biggest over / boundaries); the LLM may only write the
- * prose around them and is checked for invented numbers like every other AI output.
+ * scorecard (top bat, best spell, biggest over / boundaries); the LLM only rewrites the
+ * wording and every rewritten line is checked against the line it replaces.
  */
 export function inningsFacts(inn) {
   const topBat = [...inn.batters].sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
@@ -38,32 +38,44 @@ export function templateSummary(f, result) {
   return { summary, highlights: highlights.slice(0, 3) };
 }
 
-const SYSTEM = `You write short end-of-innings cricket summaries for a live match app.
-Use ONLY the JSON facts. Never invent numbers, players or events.
-Reply with JSON only: {"summary": "<2 sentences>", "highlights": ["<one sentence>", "<one sentence>", "<one sentence>"]}`;
+const SYSTEM = `You polish end-of-innings cricket summaries for a live match app.
+You get a summary and exactly 3 highlights. Rewrite each one to sound like an energetic TV presenter.
+Keep every player name and every number exactly as given, keep each highlight about the same thing, and add no new facts, numbers or names.
+Reply with JSON only: {"summary": "<rewritten summary>", "highlights": ["<rewritten 1>", "<rewritten 2>", "<rewritten 3>"]}`;
 
+const sortedNums = (t) => numbersIn(t).sort((a, b) => a - b).join(',');
+
+/** A rewrite is accepted only if it keeps exactly the same numbers and names as the original. */
+export function sameFacts(original, rewrite, names) {
+  if (typeof rewrite !== 'string' || !rewrite.trim() || rewrite.length > 320) return false;
+  if (sortedNums(original) !== sortedNums(rewrite)) return false;
+  return names.every((n) => original.includes(n) === rewrite.includes(n));
+}
+
+/**
+ * The facts (who top-scored, best spell, biggest over...) are always picked by code.
+ * The LLM only rewrites the wording, and each rewritten line must keep the same numbers
+ * and names as the line it replaces, otherwise the plain version is used for that line.
+ */
 export async function buildInningsSummary({ llm, inn, result, log = console }) {
   const facts = inningsFacts(inn);
   if (result) facts.result = result;
-  if (facts.innings === 1) facts.targetForChase = inn.runs + 1;
-  const fallback = { ...templateSummary(facts, result), source: 'template', facts };
+  const plain = templateSummary(facts, result);
+  const fallback = { ...plain, source: 'template', facts };
   if (!llm) return fallback;
+  const names = [...new Set([...inn.batters.map((b) => b.name), ...inn.bowlers.map((b) => b.name), inn.battingTeam, inn.bowlingTeam])];
   try {
     const out = await llm.json(
       [
         { role: 'system', content: SYSTEM },
-        { role: 'user', content: JSON.stringify(facts) },
+        { role: 'user', content: JSON.stringify({ summary: plain.summary, highlights: plain.highlights }) },
       ],
-      { maxTokens: 300, temperature: 0.5, timeoutMs: 10_000 },
+      { maxTokens: 400, temperature: 0.6, timeoutMs: 20_000 },
     );
-    const ok = out
-      && typeof out.summary === 'string'
-      && Array.isArray(out.highlights)
-      && out.highlights.length === 3
-      && out.highlights.every((h) => typeof h === 'string' && h.length < 240)
-      && numbersAreGrounded([out.summary, ...out.highlights].join(' '), facts, [1, 2, 3]);
-    if (!ok) return fallback;
-    return { summary: out.summary, highlights: out.highlights, source: 'ai', facts };
+    const summary = sameFacts(plain.summary, out?.summary, names) ? out.summary : plain.summary;
+    const highlights = plain.highlights.map((h, i) => (sameFacts(h, out?.highlights?.[i], names) ? out.highlights[i] : h));
+    const changed = summary !== plain.summary || highlights.some((h, i) => h !== plain.highlights[i]);
+    return { summary, highlights, source: changed ? 'ai' : 'template', facts };
   } catch (err) {
     log.debug?.('summary llm failed', err.message);
     return fallback;

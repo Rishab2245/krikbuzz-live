@@ -12,7 +12,9 @@ export function createLlm(cfg, log = console) {
   let inFlight = 0;
   const MAX_IN_FLIGHT = 4;
 
-  async function chat(messages, { maxTokens = 120, temperature = 0.4, timeoutMs = cfg.llmTimeoutMs, json = false } = {}) {
+  // LLM_TIMEOUT_MS is the floor for every call; callers may ask for longer (summaries)
+  async function chat(messages, { maxTokens = 120, temperature = 0.4, timeoutMs = 0, json = false } = {}) {
+    const limitMs = Math.max(timeoutMs, cfg.llmTimeoutMs);
     if (Date.now() < openUntil) throw new Error('llm circuit open');
     if (inFlight >= MAX_IN_FLIGHT) throw new Error('llm busy');
     inFlight += 1;
@@ -26,7 +28,7 @@ export function createLlm(cfg, log = console) {
           ...(cfg.llmApiKey ? { authorization: `Bearer ${cfg.llmApiKey}` } : {}),
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(limitMs),
       });
       if (!res.ok) {
         const text = await res.text().catch(() => '');

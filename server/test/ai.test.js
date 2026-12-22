@@ -4,7 +4,7 @@ import { computeScorecard } from '../src/cricket/scorecard.js';
 import { DEMO_TEAMS } from '../src/cricket/teams.js';
 import { classifyQuestion, createAsk, REFUSAL } from '../src/ai/ask.js';
 import { localModeration, createModerator } from '../src/ai/moderation.js';
-import { createCommentator, templateCommentary } from '../src/ai/commentary.js';
+import { createCommentator, lineMatchesBall, templateCommentary } from '../src/ai/commentary.js';
 import { buildInningsSummary } from '../src/ai/summary.js';
 import { numbersAreGrounded } from '../src/ai/llm.js';
 
@@ -34,6 +34,8 @@ describe('ask the match: routing', () => {
     ['who is the top scorer?', 'top_scorer'],
     ['Who has the most runs', 'top_scorer'],
     ['who took the most wickets', 'best_bowler'],
+    ['who is the most economical bowler', 'economy'],
+    ["how's the batting going?", 'score'],
     ["what's the score", 'score'],
     ['what is the run rate', 'run_rate'],
     ['how many do they need to win?', 'required'],
@@ -147,12 +149,23 @@ describe('moderation', () => {
 describe('commentary', () => {
   const balls = game(3, 30);
 
-  it('template lines only use names and numbers from the ball', () => {
-    for (const b of balls) {
+  it('template lines pass the same checks as AI lines', () => {
+    for (const b of game(5, 400)) {
       const line = templateCommentary(b);
       expect(line.length).toBeGreaterThan(5);
       expect(numbersAreGrounded(line, b)).toBe(true);
+      expect(lineMatchesBall(line, b), line).toBe(true);
     }
+  });
+
+  it('rejects lines that misdescribe the ball or misplace a number', () => {
+    const two = { ...balls[0], runs: 2, total: 2, extras: 0, extraType: null, boundary: null, wicket: null, label: '0.1', score: { runs: 14, wickets: 1, overs: '0.1', target: null } };
+    expect(lineMatchesBall('Good running, they come back for 2.', two)).toBe(true);
+    expect(lineMatchesBall('Dot ball, well bowled.', two)).toBe(false);
+    expect(lineMatchesBall('Massive six into the stands!', two)).toBe(false);
+    expect(lineMatchesBall('Caught! Big wicket.', two)).toBe(false);
+    expect(lineMatchesBall('He moves on to 14 with a couple.', two)).toBe(false); // 14 is the team score
+    expect(lineMatchesBall('Two more, Blazers 14/1.', two)).toBe(true);
   });
 
   it('falls back to the template when the LLM invents a number', async () => {
@@ -204,5 +217,17 @@ describe('innings summary', () => {
     const llm = fakeLlm(JSON.stringify({ summary: 'A record 450 runs!', highlights: ['a', 'b', 'c'] }));
     const s = await buildInningsSummary({ llm, inn, result: null });
     expect(s.source).toBe('template');
+  });
+
+  it('rejects a highlight that moves a real number onto the wrong player', async () => {
+    const plain = await buildInningsSummary({ llm: null, inn, result: null });
+    const other = inn.batters.find((b) => !plain.highlights[0].includes(b.name));
+    // same numbers, wrong player: must not be accepted
+    const swapped = plain.highlights[0].replace(/^[A-Z][a-z]+ [A-Z][a-z]+/, other.name);
+    const llm = fakeLlm(JSON.stringify({ summary: plain.summary, highlights: [swapped, `What a spell! ${plain.highlights[1]}`, plain.highlights[2]] }));
+    const s = await buildInningsSummary({ llm, inn, result: null });
+    expect(s.highlights[0]).toBe(plain.highlights[0]);
+    expect(s.highlights[1]).toBe(`What a spell! ${plain.highlights[1]}`);
+    expect(s.source).toBe('ai');
   });
 });
