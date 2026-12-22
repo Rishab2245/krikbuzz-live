@@ -14,7 +14,10 @@ const MAX_BUFFERED_BYTES = 1_000_000; // slow consumer: drop it, it will reconne
  * Balls are written to the db before they are published, so anything published after
  * step 1 is in the buffer and anything published before is in the db/cache.
  */
-export function createHub({ server, bus, store, log = console }) {
+export function createHub({ server, bus, store, log = console, metrics = null }) {
+  const sentTotal = metrics?.counter('krikbuzz_ws_messages_sent_total', 'WebSocket messages written to clients');
+  const droppedTotal = metrics?.counter('krikbuzz_ws_slow_consumers_dropped_total', 'Sockets closed because they fell more than 1 MB behind');
+  const fanout = metrics?.histogram('krikbuzz_ball_fanout_seconds', 'Time from ball creation to the last socket write on this instance', [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2]);
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   const rooms = new Map(); // matchId -> Set<client>
   const recent = new Map(); // matchId -> ball[] (ascending seq)
@@ -57,10 +60,12 @@ export function createHub({ server, bus, store, log = console }) {
     const { ws } = client;
     if (ws.readyState !== ws.OPEN) return;
     if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      droppedTotal?.inc();
       ws.terminate();
       return;
     }
     ws.send(str);
+    sentTotal?.inc();
   }
 
   function deliver(client, event, str) {
@@ -84,6 +89,7 @@ export function createHub({ server, bus, store, log = console }) {
     if (!room || room.size === 0) return;
     const str = JSON.stringify(event); // serialise once, send to everyone
     for (const client of room) deliver(client, event, str);
+    if (event.type === 'ball' && event.ts && fanout) fanout.observe(Math.max(0, Date.now() - new Date(event.ts).getTime()) / 1000);
   });
 
   async function onConnection(ws, req, matchId, since) {

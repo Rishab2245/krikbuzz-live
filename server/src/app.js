@@ -61,6 +61,12 @@ export function createApp(ctx) {
 
   // ---- health -------------------------------------------------------------
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  const chatTotal = ctx.metrics?.counter('krikbuzz_chat_messages_total', 'Chat submissions by outcome');
+  const askTotal = ctx.metrics?.counter('krikbuzz_ask_total', 'Ask-the-match answers by source and whether they were refusals');
+  app.get('/api/metrics', (_req, res) => {
+    res.type('text/plain; version=0.0.4').send(ctx.metrics ? ctx.metrics.render() : '');
+  });
+
   app.get('/api/health/details', (_req, res) => res.json({
     status: 'ok',
     instance: cfg.instanceId,
@@ -197,12 +203,14 @@ export function createApp(ctx) {
   app.post('/api/matches/:id/chat', loadMatch, auth.requireAuth, async (req, res) => {
     const limit = await chatLimiter.hit(`${req.params.id}:${req.user.id}`);
     if (!limit.allowed) {
+      chatTotal?.inc({ result: 'rate_limited' });
       res.setHeader('Retry-After', Math.ceil(limit.retryAfterMs / 1000));
       return res.status(429).json({ error: `Slow down: max ${cfg.chatLimit} messages per ${cfg.chatWindowMs / 1000} seconds` });
     }
     const { text } = parse(chatSchema, req.body);
     const verdict = await moderate(text);
     if (!verdict.allowed) {
+      chatTotal?.inc({ result: 'blocked' });
       return res.status(422).json({ error: 'Message blocked by moderation', reason: verdict.reason });
     }
     const { rows } = await ctx.db.query(
@@ -211,6 +219,7 @@ export function createApp(ctx) {
     );
     const message = chatOut(req.params.id)(rows[0]);
     bus.publish({ ...message, type: 'chat' });
+    chatTotal?.inc({ result: 'posted' });
     return res.status(201).json({ message });
   });
 
@@ -222,6 +231,7 @@ export function createApp(ctx) {
     const card = await live.card(req.params.id);
     const roster = req.match.teams.flatMap((t) => t.players);
     const result = await ask({ question, card, roster });
+    askTotal?.inc({ source: result.source, refused: Boolean(result.refused) });
     return res.json(result);
   });
 
