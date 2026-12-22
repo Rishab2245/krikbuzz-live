@@ -13,7 +13,19 @@ const BLOCKLIST = [
   'chutiya', 'chutiye', 'madarchod', 'bhenchod', 'behenchod', 'bhosdike', 'bhosdi', 'gandu', 'randi', 'harami',
   'lavde', 'lund', 'bsdk',
 ];
-const THREATS = [/\bi('?ll| will)? ?kill (you|u)\b/, /\bgo die\b/, /\bkys\b/, /\brape\b/];
+const THREATS = [
+  /\bi('?ll| will)? ?kill (you|u)\b/, /\bgo die\b/, /\bkys\b/, /\brape\b/,
+  /\bkill (yo)?urself\b/, /\b(hope|wish) (you|u) die\b/, /\bi know where (you|u) live\b/,
+];
+// Insults aimed at a person ("you are an idiot", "ur such a loser"). Criticism of play
+// ("that shot was stupid", "umpire is blind lol") is allowed, so we only block when the
+// insult is attached to "you"/"ur" or is used as a name-call ("shut up, moron").
+const INSULTS = 'idiot|idiots|moron|morons|stupid|dumb|dumbass|loser|losers|pathetic|scum|trash|garbage|clown|joker|ugly|fatso|chamar|kutta|kutte|kamina|kamine|ullu|bewakoof|gadha|nalayak';
+const PERSONAL_INSULT = [
+  new RegExp(`\\b(you|u|ur|youre|your|yo|tu|tum|tera|teri)( (are|r|re|is|such|so|an?|a|big|total|complete|absolute|bloody|hai|ho|sala|saala))* (${INSULTS})\\b`),
+  new RegExp(`\\b(${INSULTS}) (you|u)\\b`),
+  new RegExp(`\\bshut up( (you|u))?( (an?|you|u))? (${INSULTS})\\b`),
+];
 
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
 
@@ -47,6 +59,8 @@ export function localModeration(text) {
   }
   if (words.some((w) => /^(fuck|fuk|fck)/.test(w))) return { allowed: false, reason: 'abusive language' };
   if (THREATS.some((re) => re.test(norm))) return { allowed: false, reason: 'threat or harassment' };
+  const joined = tokens.join(' ').replace(/\byou re\b/g, 'youre');
+  if (PERSONAL_INSULT.some((re) => re.test(joined))) return { allowed: false, reason: 'insult aimed at a person' };
   return { allowed: true, reason: null };
 }
 

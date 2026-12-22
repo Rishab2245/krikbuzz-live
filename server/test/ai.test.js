@@ -120,6 +120,11 @@ describe('moderation', () => {
     'sh1t team',
     'i will kill you',
     'b h e n c h o d',
+    'you are an idiot',
+    "you're pathetic",
+    'shut up loser',
+    'kill yourself',
+    'tu ullu hai',
   ])('blocks %s', (text) => {
     expect(localModeration(text).allowed).toBe(false);
   });
@@ -129,6 +134,10 @@ describe('moderation', () => {
     'terrible bowling from Ali today',
     'Come on Kites!!!',
     'scunthorpe is a town', // no substring false positives on short words
+    'umpire is blind lol',
+    'that shot was stupid',
+    'you are a legend',
+    'bowling is garbage today',
   ])('allows %s', (text) => {
     expect(localModeration(text).allowed).toBe(true);
   });
