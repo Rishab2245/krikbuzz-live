@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Rishab2245/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/Rishab2245/krikbuzz-live/actions/workflows/ci.yml)
 
-**Live:** https://krikbuzz-live-d0ae.onrender.com · **Metrics:** [/api/metrics](https://krikbuzz-live-d0ae.onrender.com/api/metrics) · **Health:** [/api/health/details](https://krikbuzz-live-d0ae.onrender.com/api/health/details)
+**Live:** https://krikbuzz-live-d0ae.onrender.com · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Metrics:** [/api/metrics](https://krikbuzz-live-d0ae.onrender.com/api/metrics) · **Health:** [/api/health/details](https://krikbuzz-live-d0ae.onrender.com/api/health/details)
 
 A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.75 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
@@ -54,6 +54,8 @@ LLM_MODEL=llama-3.1-8b-instant
 ```
 
 ## Architecture
+
+The full design write-up (data model, life of a ball, AI guardrails, security, scaling) is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
@@ -149,7 +151,7 @@ The rule is: code computes every fact, the model only words it, and anything the
 - Before an over starts, a fan picks a runs bucket for it: `0-5`, `6-10` or `11+`. Any over that hasn't started can be predicted, including all of the second innings while the first is still going.
 - **Locking:** the insert is a single statement, `INSERT ... WHERE NOT EXISTS (a ball of that over)`, so a prediction can't slip in after the first ball is stored. Settlement also voids anything created after the over's first ball, in case of a race.
 - **One per fan per over:** enforced by a `UNIQUE (match, user, game, innings, over)` constraint. A burst of 5 parallel submissions gives exactly one 201 and four 409s (tested).
-- **Scoring when the over ends:** 10 points for the right bucket, 3 for the neighbouring bucket, 0 otherwise. One `UPDATE` per over, then a `leaderboard` event goes out over the socket. Overs that will never be bowled, because the innings ended early, are voided.
+- **Scoring as soon as the result is certain:** the moment an over reaches 11 runs it can only end 11+, so it's scored on that ball; otherwise it's scored after the over's last ball. 10 points for the right bucket, 3 for the neighbouring bucket, 0 otherwise. One `UPDATE` per over, then a `leaderboard` event goes out over the socket. Overs that will never be bowled, because the innings ended early, are voided.
 
 ## What breaks first at 100,000 fans
 
