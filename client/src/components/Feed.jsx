@@ -1,4 +1,11 @@
+import { useState } from 'react';
 import { BallChip } from './Scoreboard.jsx';
+
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'key', label: 'Wickets & boundaries' },
+  { id: 'overs', label: 'Overs' },
+];
 
 function SummaryCard({ s }) {
   return (
@@ -14,6 +21,7 @@ function SummaryCard({ s }) {
 }
 
 export default function Feed({ balls, summaries, loading }) {
+  const [filter, setFilter] = useState('all');
   if (loading) {
     return (
       <ul className="feed" aria-busy="true">
@@ -28,18 +36,25 @@ export default function Feed({ balls, summaries, loading }) {
   // newest first; drop innings summaries in after the innings' last ball
   const items = [];
   const reversed = [...balls].reverse();
+  const overRuns = new Map();
+  for (const b of balls) {
+    const k = `${b.innings}-${b.over}`;
+    overRuns.set(k, (overRuns.get(k) || 0) + b.total);
+  }
   for (const b of reversed) {
     const s = summaries.find((x) => x.innings === b.innings && x.game === b.game);
     const isLastOfInnings = s && !balls.some((o) => o.innings === b.innings && o.seq > b.seq);
     if (isLastOfInnings) items.push(<SummaryCard key={`s${s.innings}`} s={s} />);
     if (b.legal && b.ball === 6) {
       // end of over marker
+      const runs = overRuns.get(`${b.innings}-${b.over}`);
       items.push(
-        <li key={`o${b.seq}`} className="over-end" aria-hidden="true">
-          End of over {b.over + 1} · {b.battingTeam} {b.score.runs}/{b.score.wickets}
+        <li key={`o${b.seq}`} className={`over-end${filter === 'overs' ? ' over-card' : ''}`} aria-hidden={filter === 'overs' ? undefined : 'true'}>
+          End of over {b.over + 1} · {runs} run{runs === 1 ? '' : 's'} · {b.battingTeam} {b.score.runs}/{b.score.wickets}
         </li>,
       );
     }
+    if (filter === 'overs' || (filter === 'key' && !b.wicket && !b.boundary)) continue;
     items.push(
       <li key={b.seq} className={`feed-item${b.wicket ? ' is-wicket' : ''}${b.boundary ? ' is-boundary' : ''}`}>
         <div className="feed-ball">
@@ -59,5 +74,20 @@ export default function Feed({ balls, summaries, loading }) {
       </li>,
     );
   }
-  return <ol className="feed" aria-label="Ball by ball, newest first">{items}</ol>;
+  return (
+    <div className="feed-wrap">
+      <div className="filters" role="group" aria-label="Filter commentary">
+        {FILTERS.map((f) => (
+          <button key={f.id} type="button" className="filter" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {items.length ? (
+        <ol className="feed" aria-label={`Ball by ball, newest first${filter === 'all' ? '' : `, filtered: ${FILTERS.find((f) => f.id === filter).label}`}`}>{items}</ol>
+      ) : (
+        <p className="empty">Nothing here yet in this game.</p>
+      )}
+    </div>
+  );
 }

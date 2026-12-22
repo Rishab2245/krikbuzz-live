@@ -5,6 +5,7 @@ import { enablePush, pushSupported } from './push.js';
 import Scoreboard from './components/Scoreboard.jsx';
 import Feed from './components/Feed.jsx';
 import ScorecardView from './components/ScorecardView.jsx';
+import Charts from './components/Charts.jsx';
 import Predict from './components/Predict.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Chat from './components/Chat.jsx';
@@ -39,8 +40,16 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [announce, setAnnounce] = useState('');
+  const [burst, setBurst] = useState(null);
   const [pushState, setPushState] = useState(() => (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('kb_push') ? 'on' : 'off'));
   const wide = useMedia('(min-width: 960px)');
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('kb_theme', next);
+    setTheme(next);
+  };
   const lastSeen = useRef(null);
 
   const loading = feed.status === 'loading';
@@ -55,6 +64,9 @@ export default function App() {
     if (last.seq <= lastSeen.current) return;
     lastSeen.current = last.seq;
     const score = `${last.battingTeam} ${last.score.runs}/${last.score.wickets} after ${last.score.overs} overs`;
+    if (last.wicket) setBurst({ kind: 'wicket', text: 'WICKET!', key: last.seq });
+    else if (last.boundary === 6) setBurst({ kind: 'six', text: 'SIX!', key: last.seq });
+    else if (last.boundary === 4) setBurst({ kind: 'four', text: 'FOUR!', key: last.seq });
     if (last.wicket) {
       setToast({ kind: 'wicket', text: `WICKET! ${last.wicket.playerOut} ${last.wicket.how}. ${score}` });
       setAnnounce(`Wicket. ${last.wicket.playerOut} is out, ${last.wicket.how}. ${score}.`);
@@ -65,6 +77,12 @@ export default function App() {
     }
     if (last.result) setAnnounce(last.result);
   }, [feed.balls, feed.replaying]);
+
+  useEffect(() => {
+    if (!burst) return undefined;
+    const t = setTimeout(() => setBurst(null), 1600);
+    return () => clearTimeout(t);
+  }, [burst]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -95,6 +113,7 @@ export default function App() {
   const panels = {
     live: { label: 'Live', render: () => <Feed balls={feed.balls} summaries={feed.summaries} loading={loading} /> },
     card: { label: 'Scorecard', render: () => <ScorecardView scorecard={feed.scorecard} /> },
+    charts: { label: 'Charts', render: () => <Charts scorecard={feed.scorecard} balls={feed.balls} overs={overs} /> },
     predict: {
       label: 'Predict',
       render: () => (
@@ -133,9 +152,22 @@ export default function App() {
           <span>Krikbuzz <em>Live</em></span>
         </div>
         <span className={`conn conn-${feed.conn}`} role="status" aria-label={`Connection: ${CONN_LABEL[feed.conn]}`}>
-          <span className="conn-dot" aria-hidden="true" />{CONN_LABEL[feed.conn]}
+          <span className="conn-dot" aria-hidden="true" /><span className="conn-text">{CONN_LABEL[feed.conn]}</span>
         </span>
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title="Theme"
+          >
+            {theme === 'dark' ? (
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor" /><g stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1Z" /></svg>
+            )}
+          </button>
           {pushSupported() && (
             <button
               type="button"
@@ -173,12 +205,12 @@ export default function App() {
       <main id="main" className="layout">
         <div className="col-main">
           <h1 className="sr-only">{feed.match?.title || 'Live match'}</h1>
-          <Scoreboard scorecard={feed.scorecard} match={feed.match} loading={loading} />
+          <Scoreboard scorecard={feed.scorecard} match={feed.match} loading={loading} lastBall={feed.balls[feed.balls.length - 1]} overs={overs} burst={burst} onShared={(text) => setToast({ kind: 'info', text })} />
           {user?.role === 'admin' && <AdminPanel matchId={MATCH_ID} />}
           {wide ? (
-            <Tabs id="main" tabs={['live', 'card']} panels={panels} />
+            <Tabs id="main" tabs={['live', 'card', 'charts']} panels={panels} />
           ) : (
-            <Tabs id="mobile" tabs={['live', 'card', 'predict', 'board', 'chat', 'ask']} panels={panels} scrollable />
+            <Tabs id="mobile" tabs={['live', 'card', 'charts', 'predict', 'board', 'chat', 'ask']} panels={panels} scrollable />
           )}
         </div>
         {wide && (

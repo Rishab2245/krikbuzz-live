@@ -9,6 +9,14 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Krikbuzz Live</title>
+    <script>
+      // apply the saved or system theme before first paint, so there is no flash
+      (function () {
+        var t = localStorage.getItem('kb_theme');
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

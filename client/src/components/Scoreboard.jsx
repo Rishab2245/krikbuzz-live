@@ -1,4 +1,27 @@
+import { useMemo } from 'react';
 import { ballChip } from '@cricket/scorecard.js';
+import { firstBattingWinProb } from '@cricket/winprob.js';
+import { teamColor, teamShort } from '../teams.js';
+
+function WinBar({ lastBall, overs, firstTeam, secondTeam }) {
+  const p = useMemo(() => (lastBall ? firstBattingWinProb(lastBall, overs) : null), [lastBall, overs]);
+  if (p == null || !secondTeam) return null;
+  const a = Math.round(p * 100);
+  const b = 100 - a;
+  return (
+    <div className="wp" role="group" aria-label={`Win probability: ${firstTeam} ${a} percent, ${secondTeam} ${b} percent`}>
+      <div className="wp-labels" aria-hidden="true">
+        <span><strong>{teamShort(firstTeam)}</strong> {a}%</span>
+        <span className="wp-title">Win probability</span>
+        <span>{b}% <strong>{teamShort(secondTeam)}</strong></span>
+      </div>
+      <div className="wp-bar" aria-hidden="true">
+        <span style={{ width: `${a}%`, background: teamColor(firstTeam) }} />
+        <span style={{ width: `${b}%`, background: teamColor(secondTeam) }} />
+      </div>
+    </div>
+  );
+}
 
 function chipClass(chip) {
   if (chip === 'W') return 'chip chip-w';
@@ -14,7 +37,21 @@ export function BallChip({ ball, chip }) {
   return <span className={chipClass(c)} aria-label={label}>{c === '0' ? '•' : c}</span>;
 }
 
-export default function Scoreboard({ scorecard, match, loading }) {
+async function shareScore(text, onShared) {
+  const url = window.location.href;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Krikbuzz Live', text, url });
+      return;
+    }
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    onShared?.('Score copied. Paste it anywhere to share.');
+  } catch (err) {
+    if (err?.name !== 'AbortError') onShared?.("Couldn't share from this browser.");
+  }
+}
+
+export default function Scoreboard({ scorecard, match, loading, lastBall, overs = 10, burst, onShared }) {
   if (loading) {
     return (
       <section className="scoreboard" aria-busy="true" aria-label="Scoreboard loading">
@@ -42,10 +79,23 @@ export default function Scoreboard({ scorecard, match, loading }) {
   const bowler = cur.bowlers.find((b) => b.name === c?.bowler);
 
   return (
-    <section className="scoreboard" aria-label="Scoreboard">
+    <section className={`scoreboard${burst ? ` flash-${burst.kind}` : ''}`} aria-label="Scoreboard">
+      {burst && <div key={burst.key} className={`burst burst-${burst.kind}`} aria-hidden="true">{burst.text}</div>}
       <div className="sb-top">
         <p className="sb-teams">{cur.battingTeam} <span className="muted">v {cur.bowlingTeam}</span></p>
-        <span className="sb-innings">Inn {cur.innings}</span>
+        <div className="sb-actions">
+          <button
+            type="button"
+            className="btn-share"
+            onClick={() => shareScore(
+              `${cur.battingTeam} ${cur.runs}/${cur.wickets} (${cur.overs} ov) v ${cur.bowlingTeam}${c?.target && !scorecard.result ? `, need ${c.runsNeeded} from ${c.ballsLeft}` : ''}${scorecard.result ? `. ${scorecard.result}` : ''}. Live on Krikbuzz Live.`,
+              onShared,
+            )}
+          >
+            Share
+          </button>
+          <span className="sb-innings">Inn {cur.innings}</span>
+        </div>
       </div>
       <p className="sb-score">
         <span className="sb-runs">{cur.runs}/{cur.wickets}</span>
@@ -66,6 +116,10 @@ export default function Scoreboard({ scorecard, match, loading }) {
       ) : c?.target ? (
         <p className="sb-need">{cur.battingTeam} need <strong>{c.runsNeeded}</strong> from <strong>{c.ballsLeft}</strong> balls</p>
       ) : null}
+
+      {!scorecard.result && (
+        <WinBar lastBall={lastBall} overs={overs} firstTeam={inns[0].battingTeam} secondTeam={inns[0].bowlingTeam} />
+      )}
 
       {!scorecard.result && (
         <div className="sb-players">
