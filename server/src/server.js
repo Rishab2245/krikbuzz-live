@@ -24,9 +24,9 @@ export async function startServer(overrides = {}, deps = {}) {
   const cfg = loadConfig(overrides);
   const log = deps.log || console;
 
-  const db = await createDb(cfg);
+  const db = deps.db || (await createDb(cfg));
   const store = createStore(db);
-  const bus = await createBus(cfg, log);
+  const bus = await createBus(cfg, log, deps.Redis);
   const auth = createAuth({ cfg, db });
   await auth.ensureAdmin();
   await store.ensureMatch(demoMatchRow(cfg.oversPerInnings));
@@ -67,7 +67,7 @@ export async function startServer(overrides = {}, deps = {}) {
     await ctx.hub.close();
     await new Promise((r) => server.close(() => r()));
     await bus.close();
-    await db.close();
+    if (!deps.db) await db.close();
   }
 
   return { cfg, app, server, port, ctx, close };

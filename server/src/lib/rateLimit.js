@@ -1,7 +1,7 @@
 /**
- * Sliding-window rate limiter kept in memory. When a shared counter is available
- * (redis, via bus.incrWindow) we use a fixed window there instead so the limit holds
- * across instances.
+ * Sliding-window rate limiter kept in memory. When a shared store is available
+ * (redis, via bus.slidingWindow) the same sliding window lives there instead, so the
+ * limit holds across instances.
  */
 export function createRateLimiter({ limit, windowMs, shared = null, prefix = 'rl' }) {
   const hits = new Map();
@@ -16,8 +16,8 @@ export function createRateLimiter({ limit, windowMs, shared = null, prefix = 'rl
   return {
     async hit(key) {
       if (shared) {
-        const n = await shared(`${prefix}:${key}:${Math.floor(Date.now() / windowMs)}`, windowMs);
-        return { allowed: n <= limit, remaining: Math.max(0, limit - n), retryAfterMs: windowMs - (Date.now() % windowMs) };
+        const n = await shared(`${prefix}:${key}`, windowMs, limit);
+        return { allowed: n <= limit, remaining: Math.max(0, limit - n), retryAfterMs: n <= limit ? 0 : windowMs };
       }
       const now = Date.now();
       const arr = (hits.get(key) || []).filter((t) => t > now - windowMs);

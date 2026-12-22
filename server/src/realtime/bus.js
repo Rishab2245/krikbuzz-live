@@ -9,10 +9,10 @@ const CHANNEL = 'krikbuzz:events';
  *   and pushes it to its own sockets (G1: scale the hub across instances).
  * The bus also offers a leader lock so only one instance runs the simulator.
  */
-export async function createBus(cfg, log = console) {
+export async function createBus(cfg, log = console, RedisClass = null) {
   if (!cfg.redisUrl) return memoryBus();
 
-  const { default: Redis } = await import('ioredis');
+  const Redis = RedisClass || (await import('ioredis')).default;
   const pub = new Redis(cfg.redisUrl, { maxRetriesPerRequest: 2 });
   const sub = new Redis(cfg.redisUrl, { maxRetriesPerRequest: 2 });
   const emitter = new EventEmitter();
@@ -47,11 +47,20 @@ export async function createBus(cfg, log = console) {
       }
       return false;
     },
-    // shared fixed-window counter, so the chat rate limit holds across instances
-    async incrWindow(key, windowMs) {
-      const n = await pub.incr(key);
-      if (n === 1) await pub.pexpire(key, windowMs);
-      return n;
+    // shared sliding-window counter (sorted set of timestamps), so the chat rate limit
+    // holds across instances and has no burst at window edges. Rejected hits are removed.
+    async slidingWindow(key, windowMs, limit) {
+      const now = Date.now();
+      const member = `${now}:${Math.random().toString(36).slice(2)}`;
+      const res = await pub.multi()
+        .zremrangebyscore(key, 0, now - windowMs)
+        .zadd(key, now, member)
+        .zcard(key)
+        .pexpire(key, windowMs)
+        .exec();
+      const count = Number(res[2][1]);
+      if (count > limit) await pub.zrem(key, member);
+      return count;
     },
     async close() {
       sub.disconnect();
@@ -75,7 +84,7 @@ function memoryBus() {
     async acquireLock() {
       return true;
     },
-    incrWindow: null,
+    slidingWindow: null,
     async close() {},
   };
 }

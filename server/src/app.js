@@ -55,7 +55,7 @@ export function createApp(ctx) {
     next();
   });
 
-  const chatLimiter = createRateLimiter({ limit: cfg.chatLimit, windowMs: cfg.chatWindowMs, shared: bus.incrWindow, prefix: 'chat' });
+  const chatLimiter = createRateLimiter({ limit: cfg.chatLimit, windowMs: cfg.chatWindowMs, shared: bus.slidingWindow, prefix: 'krikbuzz:chat' });
   const authLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
   const askLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
 
