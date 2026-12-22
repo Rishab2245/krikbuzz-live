@@ -17,6 +17,7 @@ export function createEngine({
   matchId, store, bus, predictions, commentator, push, llm, cfg, log = console, rng = Math.random,
 }) {
   let lastTick = null; // { ball, events } of the latest delivery, drives the pacing
+  let overTally = { key: null, runs: 0, decided: false }; // runs in the over being bowled
   let match;
   let teams;
   let state;
@@ -73,9 +74,17 @@ export function createEngine({
   function afterBall(ball, events) {
     commentator?.enqueue(ball);
     if (ball.wicket && push) push.notifyWicket(ball).catch((err) => log.warn?.('push', err.message));
+    const key = `${ball.game}:${ball.innings}:${ball.over}`;
+    if (overTally.key !== key) overTally = { key, runs: 0, decided: false };
+    overTally.runs += ball.total;
     if (events.overComplete) {
       predictions.settleOver(matchId, ball.game, ball.innings, events.overNo)
         .catch((err) => log.error?.('settle over failed', err));
+    } else if (overTally.runs >= 11 && !overTally.decided) {
+      // 11 runs reached mid-over: the bucket can only be 11+, so settle now, not in 3 balls' time
+      overTally.decided = true;
+      predictions.settleOver(matchId, ball.game, ball.innings, ball.over, { early: true })
+        .catch((err) => log.error?.('early settle failed', err));
     }
     if (events.inningsComplete) {
       predictions.voidAfter(matchId, ball.game, ball.innings, events.overNo)

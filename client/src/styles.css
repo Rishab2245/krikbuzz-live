@@ -372,3 +372,17 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 }
 
 .brand-logo { width: 40px; height: 40px; padding: 3px; border-radius: 50%; background: var(--cream); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); object-fit: contain; }
+
+/* ---------- live prediction ---------- */
+.live-pick { border-radius: 10px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-left: 4px solid var(--gold); display: grid; gap: 6px; }
+.live-pick.tone-good { border-left-color: var(--green); }
+.live-pick.tone-bad { border-left-color: var(--red); }
+.live-pick-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-2); }
+.live-pick-body { font-size: 0.92rem; }
+.live-pick-bar { position: relative; height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; }
+.live-pick-bar span { display: block; height: 100%; background: var(--gold); transition: width 0.4s ease; }
+.live-pick-bar i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface); }
+.pill-live { background: var(--gold-soft); color: var(--gold-ink); }
+@media (prefers-reduced-motion: reduce) { .live-pick-bar span { transition: none; } }
+.mc-live { display: inline-flex; align-items: center; gap: 5px; color: var(--red); }
+.mc-live .conn-dot { background: #ff4d55; animation: pulse 1.6s ease-in-out infinite; }

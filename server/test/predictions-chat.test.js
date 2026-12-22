@@ -80,6 +80,32 @@ describe('predictions', () => {
     const res = await t.api().get('/api/matches/demo');
     expect(res.body.predictionWindow).toMatchObject({ innings: 1, openFrom: 1 });
   });
+
+  it('decides the over the moment it reaches 11 runs, before the over ends', async () => {
+    // over 1 already has: Burst 0-5, Bilal 6-10. Add an 11+ pick.
+    const d = await signupFan(t.api, 'Deepa');
+    expect((await t.api().post('/api/matches/demo/predictions').set(auth(d.token)).send({ innings: 1, over: 1, bucket: '11+' })).status).toBe(201);
+    const ws = await (await import('./helpers.js')).openSocket(t.wsUrl('matchId=demo'));
+    const mineOf = async (fan) => (await t.api().get('/api/matches/demo/predictions/me').set(auth(fan.token))).body.predictions.find((p) => p.over === 1);
+
+    await t.engine.tick(runs(6));
+    await sleep(100);
+    expect((await mineOf(d)).status).toBe('open'); // 6 runs: could still finish in any bucket
+
+    await t.engine.tick(runs(6)); // 12 off 2 balls: can only end as 11+
+    await sleep(150);
+    expect(await mineOf(d)).toMatchObject({ status: 'scored', points: 10 });
+    expect(await mineOf(b)).toMatchObject({ status: 'scored', points: 3 });
+    const early = ws.messages.find((m) => m.type === 'over_result' && m.over === 1);
+    expect(early).toMatchObject({ early: true, bucket: '11+', runs: 12 });
+
+    for (const r of [1, 1, 0, 2]) await t.engine.tick(runs(r)); // rest of the over: 16 in total
+    await sleep(150);
+    expect(await mineOf(d)).toMatchObject({ status: 'scored', points: 10, actualRuns: 16 }); // points unchanged
+    const final = ws.messages.filter((m) => m.type === 'over_result' && m.over === 1).at(-1);
+    expect(final).toMatchObject({ early: false, runs: 16, bucket: '11+' });
+    ws.close();
+  });
 });
 
 describe('chat', () => {

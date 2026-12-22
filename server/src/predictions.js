@@ -1,8 +1,9 @@
 import { bucketFor } from './cricket/sim.js';
 
 /**
- * Predictions: one per fan per over, locked the moment the over's first delivery is stored,
- * settled when the over ends.
+ * Predictions: one per fan per over, locked the moment the over's first delivery is stored.
+ * Settled as soon as the result is certain: the moment the over reaches 11 runs (it can only
+ * finish as 11+), otherwise when its last ball is bowled.
  */
 export function createPredictions({ db, bus, log = console }) {
   async function place({ matchId, userId, game, innings, over, bucket }) {
@@ -27,7 +28,11 @@ export function createPredictions({ db, bus, log = console }) {
     }
   }
 
-  async function settleOver(matchId, game, innings, over) {
+  /**
+   * @param {{ early?: boolean }} opts early = mid-over settlement because the bucket can no
+   *   longer change (11+ reached). The final call at the end of the over records the real total.
+   */
+  async function settleOver(matchId, game, innings, over, { early = false } = {}) {
     const { rows } = await db.query(
       `SELECT COALESCE(SUM((data->>'total')::int), 0) AS runs, MIN(created_at) AS started
        FROM balls WHERE match_id = $1 AND game = $2 AND innings = $3 AND over_no = $4`,
@@ -35,6 +40,7 @@ export function createPredictions({ db, bus, log = console }) {
     );
     const runs = Number(rows[0].runs);
     const actual = bucketFor(runs);
+    if (early && actual !== '11+') return { runs, bucket: actual, settled: 0 }; // not decided yet
     // right bucket = 10, neighbouring bucket = 3, else 0. Anything created after the over
     // started (only possible in a race) is voided rather than scored.
     const res = await db.query(
@@ -51,7 +57,15 @@ export function createPredictions({ db, bus, log = console }) {
        RETURNING user_id, points`,
       [matchId, game, innings, over, runs, rows[0].started, actual],
     );
-    bus.publish({ type: 'over_result', matchId, game, innings, over, runs, bucket: actual, settled: res.rows.length });
+    if (!early) {
+      // predictions decided early were scored on a partial total; record the over's real total
+      await db.query(
+        `UPDATE predictions SET actual_runs = $5
+         WHERE match_id = $1 AND game = $2 AND innings = $3 AND over_no = $4 AND status = 'scored'`,
+        [matchId, game, innings, over, runs],
+      );
+    }
+    bus.publish({ type: 'over_result', matchId, game, innings, over, runs, bucket: actual, settled: res.rows.length, early });
     if (res.rows.length) {
       const top = await leaderboard(matchId, 10);
       bus.publish({ type: 'leaderboard', matchId, top });

@@ -7,6 +7,24 @@ const BUCKETS = [
   { id: '11+', label: '11+', hint: 'big over' },
 ];
 
+/** Cricket numbers the balls of the 7th over 6.1-6.6, so say both. */
+const overName = (o) => `over ${o + 1} (balls ${o}.1–${o}.6)`;
+
+/** How a pending prediction is doing while its over is being bowled. */
+function liveStatus(p, balls) {
+  const inOver = balls.filter((b) => b.game === p.game && b.innings === p.innings && b.over === p.over);
+  if (!inOver.length) return null;
+  const runs = inOver.reduce((s, b) => s + b.total, 0);
+  const legal = inOver.filter((b) => b.legal).length;
+  let verdict;
+  if (p.bucket === '11+') verdict = runs >= 11 ? 'Got it!' : `needs ${11 - runs} more`;
+  else if (p.bucket === '6-10') verdict = runs > 10 ? 'gone past 10' : runs >= 6 ? 'in range, hold on' : `needs ${6 - runs} more, max 10`;
+  else verdict = runs > 5 ? 'gone past 5' : 'in range, hold on';
+  const good = verdict === 'Got it!' || verdict === 'in range, hold on';
+  const dead = verdict.startsWith('gone past');
+  return { runs, legal, verdict, tone: good ? 'good' : dead ? 'bad' : 'wait' };
+}
+
 function openOvers(w, oversPerInnings) {
   // every over that hasn't started yet: rest of this innings, plus the whole 2nd innings
   const out = [];
@@ -16,7 +34,7 @@ function openOvers(w, oversPerInnings) {
   return out;
 }
 
-export default function Predict({ matchId, window: w, oversPerInnings, user, onNeedLogin, overResultTick, lastOverResult }) {
+export default function Predict({ matchId, window: w, oversPerInnings, user, onNeedLogin, overResultTick, lastOverResult, balls = [] }) {
   const overOptions = useMemo(() => openOvers(w, oversPerInnings), [w, oversPerInnings]);
   const [choice, setChoice] = useState(() => overOptions[0] || [1, 0]);
   const [bucket, setBucket] = useState(null);
@@ -41,6 +59,17 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
 
   const alreadyIn = mine.find((p) => p.game === w.game && p.innings === innings && p.over === over);
 
+  // the user's prediction for the over being bowled right now, with its running total
+  const last = balls[balls.length - 1];
+  const livePick = useMemo(() => {
+    if (!last) return null;
+    const p = mine.find((x) => x.game === last.game && x.innings === last.innings && x.over === last.over);
+    if (!p) return null;
+    const live = liveStatus(p, balls);
+    const overDone = last.legal && last.score.legalBalls % 6 === 0;
+    return live && !overDone ? { p, live } : null;
+  }, [mine, balls, last]);
+
   async function submit(e) {
     e.preventDefault();
     if (!user) return onNeedLogin();
@@ -49,7 +78,7 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
     setMsg(null);
     try {
       await api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: { innings, over, bucket } });
-      setMsg({ kind: 'ok', text: `Locked in: ${bucket} runs in over ${over + 1}.` });
+      setMsg({ kind: 'ok', text: `Locked in: ${bucket} runs in ${overName(over)}.` });
       const r = await api(`/api/matches/${matchId}/predictions/me`);
       setMine(r.predictions);
       setBucket(null);
@@ -64,11 +93,32 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
   return (
     <div className="panel predict">
       <h2 className="panel-title">Predict the over</h2>
-      <p className="muted small">Guess the runs in an over before it starts. 10 points for the right range, 3 for the one next to it. Locks on the first ball.</p>
+      <p className="muted small">
+        Guess the runs in an over before it starts. 10 points for the right range, 3 for the one next to it.
+        Locks on the over&apos;s first ball. Decided the moment the over reaches 11 runs, otherwise after its last ball.
+      </p>
+
+      {livePick && (
+        <div className={`live-pick tone-${livePick.live.tone}`} role="status" aria-live="polite">
+          <p className="live-pick-head">
+            <span className="mc-live"><span className="conn-dot" aria-hidden="true" /> Your over is live</span>
+            <span>Inn {livePick.p.innings} · {overName(livePick.p.over)}</span>
+          </p>
+          <p className="live-pick-body">
+            You picked <strong>{livePick.p.bucket}</strong>: <strong className="num">{livePick.live.runs}</strong> run{livePick.live.runs === 1 ? '' : 's'} off {livePick.live.legal}/6 balls · {livePick.live.verdict}
+          </p>
+          <div className="live-pick-bar" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, (livePick.live.runs / 15) * 100)}%` }} />
+            <i style={{ left: `${(5.5 / 15) * 100}%` }} /><i style={{ left: `${(10.5 / 15) * 100}%` }} />
+          </div>
+        </div>
+      )}
 
       {lastOverResult && (
         <p className="over-result" role="status">
-          Over {lastOverResult.over + 1} went for <strong>{lastOverResult.runs}</strong> ({lastOverResult.bucket}).
+          {lastOverResult.early
+            ? <>Over {lastOverResult.over + 1} has already gone for <strong>{lastOverResult.runs}</strong>: it&apos;s an 11+ over, predictions decided.</>
+            : <>Over {lastOverResult.over + 1} went for <strong>{lastOverResult.runs}</strong> ({lastOverResult.bucket}).</>}
         </p>
       )}
 
@@ -82,7 +132,7 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
               <select value={`${innings}:${over}`} onChange={(e) => { setChoice(e.target.value.split(':').map(Number)); setMsg(null); }}>
                 {overOptions.map(([inn, o]) => (
                   <option key={`${inn}:${o}`} value={`${inn}:${o}`}>
-                    Innings {inn}, over {o + 1}{o === w.nextOver && inn === w.innings ? ' (next)' : ''}
+                    Innings {inn}, {overName(o)}{o === w.nextOver && inn === w.innings ? ' · next' : ''}
                   </option>
                 ))}
               </select>
@@ -118,15 +168,21 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
         <>
           <h3 className="sub-title">Your predictions</h3>
           <ul className="my-preds">
-            {mine.slice(0, 8).map((p) => (
-              <li key={`${p.game}-${p.innings}-${p.over}`}>
-                <span>Inn {p.innings} · Ov {p.over + 1}</span>
-                <span className="num">{p.bucket}</span>
-                <span className={`pill pill-${p.status}`}>
-                  {p.status === 'open' ? 'pending' : p.status === 'void' ? 'void' : `${p.points} pts · ${p.actualRuns} runs`}
-                </span>
-              </li>
-            ))}
+            {mine.slice(0, 8).map((p) => {
+              const live = p.status === 'open' ? liveStatus(p, balls) : null;
+              return (
+                <li key={`${p.game}-${p.innings}-${p.over}`}>
+                  <span>Inn {p.innings} · Ov {p.over + 1}</span>
+                  <span className="num">{p.bucket}</span>
+                  <span className={`pill pill-${live ? 'live' : p.status}`}>
+                    {p.status === 'void' ? 'void'
+                      : p.status === 'scored' ? `${p.points} pts · ${p.actualRuns} runs`
+                        : live ? `live · ${live.runs} off ${live.legal}`
+                          : 'waiting for the over'}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

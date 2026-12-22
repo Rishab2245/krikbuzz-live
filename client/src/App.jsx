@@ -125,6 +125,7 @@ export default function App() {
           onNeedLogin={needLogin}
           overResultTick={feed.overResultTick}
           lastOverResult={feed.lastOverResult}
+          balls={feed.balls}
         />
       ),
     },

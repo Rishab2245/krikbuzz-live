@@ -18,7 +18,7 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 | Celebrations | "FOUR!", "SIX!" and "WICKET!" bursts on the scoreboard (switched off under `prefers-reduced-motion`), screen-reader announcements |
 | Scorecard | batting, bowling, extras, fall of wickets, **partnership bars** |
 | Charts | **win-probability worm** across both innings, **worm** (cumulative runs with wicket markers), **Manhattan** (runs per over) |
-| Predict & Leaders | pick the runs bucket for an upcoming over, locked when the over starts, 10/3/0 points, live leaderboard |
+| Predict & Leaders | pick the runs bucket for an upcoming over, locked on its first ball; **follow your pick live, ball by ball**; decided the moment the over reaches 11 runs (it can only end 11+), otherwise after its last ball; 10/3/0 points, live leaderboard |
 | Chat | rate limited (5 per 10 s), two-layer moderation (local filter + AI), 422 with a reason |
 | Ask the match | grounded answers from the scorecard, refusals for anything it can't know, voice input and read-aloud |
 | Extras | dark mode (follows the system), share the score (Web Share or clipboard), wicket push alerts, installable PWA that opens offline |
