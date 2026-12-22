@@ -165,7 +165,7 @@ PASS
 
 ## Deploy
 
-- **Render:** `render.yaml` sets up a web service plus Postgres. Set `LLM_API_KEY` and `ADMIN_PASSWORD` in the dashboard. Use a paid instance: free web services sleep after 15 minutes idle, which would pause the always-live match.
+- **Render:** `render.yaml` sets up a free web service plus a free Postgres. Set `LLM_API_KEY` and `ADMIN_PASSWORD` in the dashboard. Free web services sleep after 15 minutes without inbound traffic, so the server pings its own public URL (`RENDER_EXTERNAL_URL`) every 10 minutes to keep the match live. On a paid plan, set `KEEP_ALIVE=off`.
 - **Docker:** `docker compose up --build` runs two API instances, nginx, Postgres and Redis on http://localhost:8080 (G1).
 - **Any Node host:** `npm run install:all && npm run build && npm start`, with `DATABASE_URL`, `JWT_SECRET` and the LLM variables set.
 

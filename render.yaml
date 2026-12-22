@@ -1,11 +1,12 @@
 # One-click deploy on Render: web service (API + WebSocket hub + simulator + client) and Postgres.
-# Use a paid instance type for the live demo: free web services sleep after 15 minutes idle,
-# which would pause the always-live match.
+# Free web services sleep after 15 minutes without inbound traffic. The server pings its own
+# public URL (RENDER_EXTERNAL_URL, set by Render) every 10 minutes so the match stays live.
+# On a paid plan set KEEP_ALIVE=off.
 services:
   - type: web
     name: krikbuzz-live
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci --prefix server && npm ci --prefix client && npm run build --prefix client
     startCommand: node server/src/index.js
     healthCheckPath: /api/health
