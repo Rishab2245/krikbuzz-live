@@ -49,6 +49,7 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
     if (!stillOpen && overOptions.length) {
       setChoice(overOptions[0]);
       setBucket(null);
+      setMsg(null); // the confirmation was about an over that has now started
     }
   }, [stillOpen, overOptions]);
 
@@ -114,11 +115,11 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
         </div>
       )}
 
-      {lastOverResult && (
+      {lastOverResult && lastOverResult.game === last?.game && (
         <p className="over-result" role="status">
           {lastOverResult.early
-            ? <>Over {lastOverResult.over + 1} has already gone for <strong>{lastOverResult.runs}</strong>: it&apos;s an 11+ over, predictions decided.</>
-            : <>Over {lastOverResult.over + 1} went for <strong>{lastOverResult.runs}</strong> ({lastOverResult.bucket}).</>}
+            ? <>Over {lastOverResult.over + 1} (balls {lastOverResult.over}.1–{lastOverResult.over}.6, still in progress) has already reached <strong>{lastOverResult.runs}</strong> runs: it can only end 11+, so predictions are decided.</>
+            : <>Just finished: over {lastOverResult.over + 1} (balls {lastOverResult.over}.1–{lastOverResult.over}.6) went for <strong>{lastOverResult.runs}</strong> runs ({lastOverResult.bucket}).</>}
         </p>
       )}
 
@@ -164,15 +165,15 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
         </form>
       )}
 
-      {user && mine.length > 0 && (
+      {user && mine.some((p) => !last || p.game === last.game) && (
         <>
           <h3 className="sub-title">Your predictions</h3>
           <ul className="my-preds">
-            {mine.slice(0, 8).map((p) => {
+            {mine.filter((p) => !last || p.game === last.game).slice(0, 8).map((p) => {
               const live = p.status === 'open' ? liveStatus(p, balls) : null;
               return (
                 <li key={`${p.game}-${p.innings}-${p.over}`}>
-                  <span>Inn {p.innings} · Ov {p.over + 1}</span>
+                  <span>Inn {p.innings} · Ov {p.over + 1} <span className="muted small">({p.over}.1–{p.over}.6)</span></span>
                   <span className="num">{p.bucket}</span>
                   <span className={`pill pill-${live ? 'live' : p.status}`}>
                     {p.status === 'void' ? 'void'
