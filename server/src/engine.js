@@ -3,6 +3,7 @@ import {
 } from './cricket/sim.js';
 import { computeScorecard } from './cricket/scorecard.js';
 import { buildInningsSummary } from './ai/summary.js';
+import { contractDelay } from './cricket/pacing.js';
 
 /**
  * Drives one simulated match forever: one delivery every `intervalMs` (default 2.5s),
@@ -15,6 +16,7 @@ import { buildInningsSummary } from './ai/summary.js';
 export function createEngine({
   matchId, store, bus, predictions, commentator, push, llm, cfg, log = console, rng = Math.random,
 }) {
+  let lastTick = null; // { ball, events } of the latest delivery, drives the pacing
   let match;
   let teams;
   let state;
@@ -60,6 +62,7 @@ export function createEngine({
       state = next;
       bus.publish(ball); // ...then fan out
 
+      lastTick = { ball, events };
       afterBall(ball, events);
       return ball;
     } finally {
@@ -92,12 +95,18 @@ export function createEngine({
     bus.publish({ type: 'summary', matchId, game: ball.game, innings: ball.innings, ...data });
   }
 
+  function nextDelay() {
+    return contractDelay(intervalMs, lastTick);
+  }
+
   function schedule() {
     clearTimeout(timer);
     if (paused) return;
+    const delay = nextDelay();
     timer = setTimeout(async () => {
       try {
-        if (await bus.acquireLock(`krikbuzz:sim:${matchId}`, cfg.instanceId, Math.max(intervalMs * 4, 10_000))) {
+        // hold the lock well past the next gap so a follower never bowls early
+        if (await bus.acquireLock(`krikbuzz:sim:${matchId}`, cfg.instanceId, Math.max(delay * 2 + 5000, 10_000))) {
           if (!leader) {
             leader = true;
             await init(); // pick up where the previous leader stopped
@@ -111,7 +120,7 @@ export function createEngine({
         log.error?.('[engine] tick failed', err);
       }
       schedule();
-    }, intervalMs);
+    }, delay);
     timer.unref?.();
   }
 
@@ -153,6 +162,7 @@ export function createEngine({
         matchId,
         paused,
         intervalMs,
+        nextDelayMs: nextDelay(),
         seq,
         game: state?.game,
         innings: state?.innings,
