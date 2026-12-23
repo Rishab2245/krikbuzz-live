@@ -43,9 +43,21 @@ No database or Redis is needed to run locally. Without `DATABASE_URL` the server
 
 For development with hot reload, run `npm run dev:server` and `npm run dev:client`, then open http://localhost:5173. Vite proxies `/api` and `/ws` to the server.
 
-Seeded admin: `admin@krikbuzz.test` / `Admin@123`. Override with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Everyone who signs up is a `fan`.
+## Test logins
 
-To turn the LLM on, copy `server/.env.example` to `server/.env` and set:
+| Where | Role | Email | Password |
+|---|---|---|---|
+| Live site and local | fan | `fan@krikbuzz.test` | `Fan@12345` |
+| Local only | admin | `admin@krikbuzz.test` | `Admin@123` |
+| Live site | admin | given to evaluators privately | given to evaluators privately |
+
+- `Admin@123` is only the local default. On the live site Render generates the admin password.
+- Everyone using the demo fan shares its chat limit and its one prediction per over. To play on your own, sign up; every new account is a `fan`.
+- Both accounts are created at startup. Override them with `DEMO_FAN_EMAIL` / `DEMO_FAN_PASSWORD` and `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+## Turning the LLM on
+
+Copy `server/.env.example` to `server/.env` and set:
 
 ```
 LLM_BASE_URL=https://api.groq.com/openai/v1
