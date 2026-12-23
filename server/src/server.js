@@ -30,6 +30,7 @@ export async function startServer(overrides = {}, deps = {}) {
   const bus = await createBus(cfg, log, deps.Redis);
   const auth = createAuth({ cfg, db });
   await auth.ensureAdmin();
+  await auth.ensureDemoFan();
   await store.ensureMatch(demoMatchRow(cfg.oversPerInnings));
 
   const metrics = createMetrics();

@@ -28,6 +28,10 @@ export function loadConfig(overrides = {}) {
     adminPassword: env.ADMIN_PASSWORD || 'Admin@123',
     adminName: env.ADMIN_NAME || 'Match Admin',
 
+    // seeded demo fan, public on purpose so anyone can try the fan features
+    demoFanEmail: env.DEMO_FAN_EMAIL || 'fan@krikbuzz.test',
+    demoFanPassword: env.DEMO_FAN_PASSWORD || 'Fan@12345',
+
     // LLM: any OpenAI-compatible chat endpoint (Groq, OpenRouter, Gemini's openai endpoint, Ollama...)
     llmBaseUrl: (env.LLM_BASE_URL || '').replace(/\/$/, ''),
     llmApiKey: env.LLM_API_KEY || '',

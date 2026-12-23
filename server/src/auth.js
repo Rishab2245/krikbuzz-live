@@ -88,5 +88,18 @@ export function createAuth({ cfg, db }) {
     );
   }
 
-  return { sign, requireAuth, optionalAuth, requireRole, signup, login, ensureAdmin, userFromRequest };
+  // The password is reset on every start so the published login keeps working.
+  // The WHERE keeps an admin account untouched if both emails are set to the same address.
+  async function ensureDemoFan() {
+    const hash = await bcrypt.hash(cfg.demoFanPassword, 10);
+    await db.query(
+      `INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, 'Demo Fan', 'fan')
+       ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash WHERE users.role = 'fan'`,
+      [cfg.demoFanEmail.toLowerCase(), hash],
+    );
+  }
+
+  return {
+    sign, requireAuth, optionalAuth, requireRole, signup, login, ensureAdmin, ensureDemoFan, userFromRequest,
+  };
 }

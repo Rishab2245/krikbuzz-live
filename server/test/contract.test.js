@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createAuth } from '../src/auth.js';
 import { bootTestServer, signupFan, loginAdmin } from './helpers.js';
 
 // Exercises the exact contract from the brief against a real server (embedded Postgres).
@@ -43,6 +44,28 @@ describe('auth', () => {
     const me = await t.api().get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`);
     expect(me.body.user.email).toBe(email);
     expect((await t.api().get('/api/auth/me').set('Authorization', 'Bearer garbage')).status).toBe(401);
+  });
+});
+
+describe('demo fan login', () => {
+  const login = () => t.api().post('/api/auth/login').send({ email: 'fan@krikbuzz.test', password: 'Fan@12345' });
+
+  it('is seeded at startup as a plain fan', async () => {
+    const res = await login();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ token: expect.any(String), user: { email: 'fan@krikbuzz.test', role: 'fan' } });
+    const sim = await t.api().post('/api/matches/demo/simulate').set('Authorization', `Bearer ${res.body.token}`).send({ action: 'step' });
+    expect(sim.status).toBe(403);
+  });
+
+  it('can be seeded again on restart without a duplicate, and never touches an admin', async () => {
+    await t.ctx.auth.ensureDemoFan();
+    expect((await login()).status).toBe(200);
+    const clash = createAuth({ db: t.ctx.db, cfg: { ...t.cfg, demoFanEmail: t.cfg.adminEmail } });
+    await clash.ensureDemoFan();
+    const admin = await t.api().post('/api/auth/login').send({ email: t.cfg.adminEmail, password: t.cfg.adminPassword });
+    expect(admin.status).toBe(200);
+    expect(admin.body.user.role).toBe('admin');
   });
 });
 
