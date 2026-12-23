@@ -23,6 +23,27 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 | Ask the match | grounded answers from the scorecard, refusals for anything it can't know, voice input and read-aloud |
 | Extras | dark mode (follows the system), share the score (Web Share or clipboard), wicket push alerts, installable PWA that opens offline |
 
+## Feature status
+
+"Verified live" means checked against the deployed site on 23 December 2026. Test files are in `server/test`.
+
+| Brief item | Status | Where it's tested |
+|---|---|---|
+| M1 Auth and roles | Done, verified live (fan login, 401 and 403 on `/simulate`) | `contract.test.js` |
+| M2 Sequenced balls and scorecard | Done, verified live | `sim.test.js`, `scorecard.test.js`, `contract.test.js`, `pacing.test.js` |
+| M3 Fan-out under 1 s, reconnect replay | Done, verified live | `realtime.test.js`, `scripts/loadtest.js` (also run in CI) |
+| M4 Predictions and leaderboard | Done, verified live | `predictions-chat.test.js` |
+| M5 Chat rate limit (429) and moderation (422) | Done; rate limit and local filter verified live. The AI layer is tested with a fake LLM and needs `LLM_API_KEY` | `predictions-chat.test.js`, `ai.test.js` |
+| M6 AI commentary that never blocks, grounded Ask with refusals | Done; Ask, refusals and template commentary verified live. LLM wording needs `LLM_API_KEY` | `ai.test.js`, `contract.test.js`, `scripts/llm-smoke.js` |
+| M7 UX and accessibility | Done; keyboard focus styles, ARIA roles and labels, live regions, reduced motion, dark mode | Manual checks only, no automated UI tests |
+| G1 Two instances over Redis | **Partial**: works in tests against `ioredis-mock`; `docker-compose.yml` sets up two instances with a real Redis, but that run is still to be verified. The live site runs one instance without Redis | `scaleout.test.js` |
+| G2 AI innings summary with 3 highlights | Done; template version verified live, LLM wording needs `LLM_API_KEY` | `ai.test.js` |
+| Bonus: wicket push | Done; delivery to a device has no automated test | – |
+| Bonus: offline PWA | Done; no automated test | – |
+| Bonus: voice Ask | Done in browsers with the Web Speech API; no automated test | – |
+
+**AI without a key:** when `LLM_API_KEY` is not set, as on the live site today, commentary and summaries use templates, Ask uses keyword routing with computed answers, and moderation uses the local filter only.
+
 ### Win probability: computed, never guessed
 
 `server/src/cricket/winprob.js` (shared with the client) replays the rest of the match hundreds of times from the current state using the **same ball-outcome model the simulator bowls with**, and counts who wins. No LLM is involved and the result is seeded, so the same state always gives the same number. Tests check it's near 50% before the first ball, monotonic in wickets, above 95% when 1 run is needed off 6 balls, and exactly 0 or 100% once the match is decided.
