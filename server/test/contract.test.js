@@ -112,6 +112,19 @@ describe('admin only simulate', () => {
     expect(res.body.ball.type).toBe('ball');
   });
 
+  it('only accepts speeds from 300 to 2900 ms', async () => {
+    const admin = await loginAdmin(t.api);
+    const speed = (intervalMs) => t.api().post('/api/matches/demo/simulate').set('Authorization', `Bearer ${admin}`)
+      .send({ action: 'speed', intervalMs });
+    for (const bad of [undefined, 0, 299, 2901, 3000, 60_000]) expect((await speed(bad)).status).toBe(400);
+    for (const ok of [300, 2900]) {
+      const res = await speed(ok);
+      expect(res.status).toBe(200);
+      expect(res.body.status.intervalMs).toBe(ok);
+    }
+    t.engine.stop();
+  });
+
   it('lets an admin inject a specific delivery', async () => {
     const admin = await loginAdmin(t.api);
     const res = await t.api().post('/api/matches/demo/simulate').set('Authorization', `Bearer ${admin}`)

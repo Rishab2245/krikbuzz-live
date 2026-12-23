@@ -15,11 +15,17 @@ describe('demo (contract) pacing', () => {
     }
   });
 
+  it('stays under 3 s at the slowest speed an admin can set', () => {
+    for (const last of [tick(), tick({ boundary: 4 }), tick({ wicket: {} }), tick({}, { overComplete: true })]) {
+      expect(contractDelay(2900, last, () => 1)).toBeLessThanOrEqual(2750);
+    }
+  });
+
   it('pauses longer after a wicket than after a dot ball', () => {
     expect(contractDelay(2500, tick({ wicket: {} }), () => 0.5)).toBeGreaterThan(contractDelay(2500, tick(), () => 0.5));
   });
 
-  it('scales with a faster admin interval and respects a deliberately slow one', () => {
+  it('scales with a faster admin interval and respects a deliberately slow BALL_INTERVAL_MS', () => {
     expect(contractDelay(300, tick(), () => 1)).toBe(300);
     expect(contractDelay(10_000, tick(), () => 1)).toBe(10_000);
   });

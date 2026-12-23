@@ -5,6 +5,9 @@ import { computeScorecard } from './cricket/scorecard.js';
 import { buildInningsSummary } from './ai/summary.js';
 import { contractDelay } from './cricket/pacing.js';
 
+// a paused match starts again on its own, so a forgotten (or abused) pause can't stop the demo
+export const MAX_PAUSE_MS = 2 * 60_000;
+
 /**
  * Drives one simulated match forever: one delivery every `intervalMs` (default 2.5s),
  * new innings / new game transitions happen in the same tick as the next ball so the
@@ -25,6 +28,8 @@ export function createEngine({
   let timer = null;
   let ticking = false;
   let paused = false;
+  let pauseTimer = null;
+  let nextBallAt = Infinity; // when the scheduled delivery is due
   let intervalMs = cfg.ballIntervalMs;
   let leader = false;
   const pendingOutcomes = [];
@@ -108,10 +113,11 @@ export function createEngine({
     return contractDelay(intervalMs, lastTick);
   }
 
-  function schedule() {
+  function schedule(maxDelay = Infinity) {
     clearTimeout(timer);
     if (paused) return;
-    const delay = nextDelay();
+    const delay = Math.min(nextDelay(), maxDelay);
+    nextBallAt = Date.now() + delay;
     timer = setTimeout(async () => {
       try {
         // hold the lock well past the next gap so a follower never bowls early
@@ -133,6 +139,14 @@ export function createEngine({
     timer.unref?.();
   }
 
+  function resume() {
+    clearTimeout(pauseTimer);
+    pauseTimer = null;
+    if (!paused && timer) return; // already running: don't push the next ball back
+    paused = false;
+    schedule();
+  }
+
   return {
     init,
     tick,
@@ -141,21 +155,24 @@ export function createEngine({
       schedule();
     },
     stop() {
+      clearTimeout(pauseTimer);
+      pauseTimer = null;
       clearTimeout(timer);
       timer = null;
     },
     // admin controls
     pause() {
+      if (paused) return; // pausing again doesn't extend the 2 minutes
       paused = true;
       clearTimeout(timer);
+      pauseTimer = setTimeout(resume, MAX_PAUSE_MS);
+      pauseTimer.unref?.();
     },
-    resume() {
-      paused = false;
-      schedule();
-    },
+    resume,
     setInterval(ms) {
       intervalMs = ms;
-      if (!paused) schedule();
+      // keep the ball that is already due, so repeated speed changes can't hold it back
+      if (!paused) schedule(Math.max(0, nextBallAt - Date.now()));
     },
     queueOutcome(o) {
       pendingOutcomes.push(o);

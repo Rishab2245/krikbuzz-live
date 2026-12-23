@@ -22,7 +22,7 @@ const chatSchema = z.object({ text: z.string().trim().min(1, 'message is empty')
 const askSchema = z.object({ question: z.string().trim().min(2).max(300) });
 const simulateSchema = z.object({
   action: z.enum(['step', 'pause', 'resume', 'speed', 'new_game', 'inject', 'status']).default('step'),
-  intervalMs: z.coerce.number().int().min(300).max(3000).optional(),
+  intervalMs: z.coerce.number().int().min(300).max(2900).optional(), // under the 3 s rule
   outcome: z.object({
     kind: z.enum(['run', 'wicket', 'wide', 'noball', 'legbye', 'bye']),
     runs: z.coerce.number().int().min(0).max(6).optional(),

@@ -13,7 +13,8 @@ export function contractDelay(baseMs, last, rnd = Math.random) {
   if (last?.ball?.boundary) factor = 1.08;
   if (last?.ball?.wicket || last?.events?.overComplete) factor = 1.16;
   const d = baseMs * factor;
-  // an admin can slow the demo down on purpose; otherwise never break the 3 s contract
-  const cap = baseMs <= CONTRACT_CAP_MS ? CONTRACT_CAP_MS : baseMs * 1.16;
+  // Every speed an admin can set (up to 2.9 s) is capped. Only a BALL_INTERVAL_MS of 3 s or more,
+  // set on purpose for local runs, goes past the contract.
+  const cap = baseMs < 3000 ? CONTRACT_CAP_MS : baseMs * 1.16;
   return Math.max(50, Math.round(Math.min(d, cap)));
 }
