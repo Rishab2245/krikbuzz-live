@@ -7,7 +7,7 @@
 A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.75 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
 - **Stack:** Node 22 + Express 5, `ws`, Postgres (embedded PGlite locally, any Postgres in production), optional Redis pub/sub, React 19 + Vite, any OpenAI-compatible LLM (Groq, Gemini, OpenRouter, Ollama...)
-- **Tests:** 111 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus a 50-client load test that CI runs against the real server on every push
+- **Tests:** 120 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus a 50-client load test that CI runs against the real server on every push
 
 ## What a fan sees
 
@@ -167,7 +167,7 @@ Measured locally, one instance served 50 clients with p99 latency of 7 ms (see T
 ## Testing
 
 ```bash
-npm test                                              # 111 tests, ~15 s, no external services needed
+npm test                                              # 120 tests, ~30 s, no external services needed
 node server/scripts/loadtest.js http://localhost:4000 50 30
 LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 ```
@@ -182,6 +182,7 @@ LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 | `scaleout.test.js` | two instances over Redis pub/sub: one simulator leader, cross-instance fan-out and replay, shared chat rate limit |
 | `winprob.test.js` | win-probability model sanity and determinism, chart series, partnerships adding up to the innings total |
 | `pacing.test.js` | the ball gap never reaches 3 s at the default pace, and is longer after wickets than dots |
+| `engine.test.js` | admin safeguards: a pause ends after 2 minutes, speed changes can't hold back the next ball, always a ball within 3 s |
 | `metrics.test.js` | `/api/metrics` counts fan-out, socket writes, chat outcomes and Ask sources |
 
 CI (`.github/workflows/ci.yml`) runs the suite, builds the client, boots the real server and runs a 40-client load test with reconnects on every push.
@@ -232,7 +233,7 @@ PASS
 - **Web Push on wickets:** tap the bell. VAPID keys are generated once and stored in the database. Push needs HTTPS (or localhost).
 - **PWA:** installable. The service worker caches the app shell and match data, and the app keeps a scorecard snapshot, so the last score opens offline and catches up when the connection returns.
 - **Voice "Ask the match":** a mic button using the Web Speech API (Chrome, Edge, Safari), with an option to read answers aloud.
-- **Admin panel:** shown in the UI for admins. Step, inject a six or a wicket, pause, change speed, start a new game.
+- **Admin panel:** shown in the UI for admins. Step, inject a six or a wicket, pause, change speed, start a new game. A pause ends by itself after 2 minutes and the speed must be 300 to 2900 ms, so an admin can't stall the demo.
 
 ## Project layout
 

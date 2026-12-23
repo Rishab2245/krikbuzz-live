@@ -135,7 +135,7 @@ Every LLM call has a timeout, at most 4 run at once, and a circuit breaker stops
 - bcrypt password hashes; constant-time path for unknown emails (dummy hash) so login timing doesn't reveal accounts.
 - zod validation on every body; parameterised SQL everywhere.
 - Rate limits: auth attempts, chat (5 per 10 s, sliding window, shared in Redis), Ask.
-- `/simulate` is admin only (401/403 tested).
+- `/simulate` is admin only (401/403 tested). A pause resumes by itself after 2 minutes and speeds are limited to 300–2900 ms (400 otherwise), so a shared admin login can't break the 3-second rule.
 
 ## 10. Scaling to 100,000 fans
 
@@ -153,5 +153,5 @@ Commentary is generated once per ball, not once per fan, so AI cost doesn't grow
 
 - `GET /api/metrics` (Prometheus text): fan-out latency histogram, sockets, messages sent, slow consumers dropped, AI vs template commentary, chat outcomes, Ask sources.
 - `GET /api/health/details`: instance, database, bus, LLM status, engine state and next ball delay.
-- CI (`.github/workflows/ci.yml`) runs 112 tests, builds the client, boots the real server and load-tests it with 40 clients and reconnects on every push.
+- CI (`.github/workflows/ci.yml`) runs 120 tests, builds the client, boots the real server and load-tests it with 40 clients and reconnects on every push.
 - Deployed on Render from `render.yaml` (web service + Postgres). The server pings its own URL every 10 minutes so the free instance never sleeps mid-match.
