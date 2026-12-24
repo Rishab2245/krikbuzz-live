@@ -40,3 +40,51 @@ jobs:
       - name: Server log
         if: always()
         run: cat server.log || true
+
+  # G1: two real server processes sharing a real Postgres and a real Redis
+  scaleout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: krikbuzz
+          POSTGRES_PASSWORD: krikbuzz
+          POSTGRES_DB: krikbuzz
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U krikbuzz"
+          --health-interval 2s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install
+        run: npm ci --prefix server
+
+      - name: Start two instances at the same time and check they act as one service
+        run: |
+          PORT=4001 INSTANCE_ID=api1 node server/src/index.js > api1.log 2>&1 &
+          PORT=4002 INSTANCE_ID=api2 node server/src/index.js > api2.log 2>&1 &
+          node server/scripts/scaleout-check.js http://localhost:4001 http://localhost:4002 10
+
+      - name: Server logs
+        if: always()
+        run: tail -n +1 api1.log api2.log || true
