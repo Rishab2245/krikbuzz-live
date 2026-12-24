@@ -88,3 +88,30 @@ jobs:
       - name: Server logs
         if: always()
         run: tail -n +1 api1.log api2.log || true
+
+  # the docker-compose.yml stack: nginx in front of the same two instances
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install the load test
+        run: npm ci --prefix server
+
+      - name: Build and start the stack
+        run: docker compose up --build -d --wait --wait-timeout 120
+
+      - name: Load test through nginx (40 fans, reconnects, < 1 s fan-out)
+        run: |
+          curl -sf http://localhost:8080/ | grep -q '<div id="root">'
+          node server/scripts/loadtest.js http://localhost:8080 40 20
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs --no-color
