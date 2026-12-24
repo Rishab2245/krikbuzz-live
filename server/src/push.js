@@ -8,16 +8,17 @@ export async function createPush({ cfg, db, log = console }) {
   let publicKey = cfg.vapidPublicKey;
   let privateKey = cfg.vapidPrivateKey;
   if (!publicKey || !privateKey) {
-    const { rows } = await db.query("SELECT value FROM settings WHERE key = 'vapid'");
-    if (rows[0]) {
-      ({ publicKey, privateKey } = rows[0].value);
-    } else {
-      ({ publicKey, privateKey } = webpush.generateVAPIDKeys());
+    const stored = async () => (await db.query("SELECT value FROM settings WHERE key = 'vapid'")).rows[0]?.value;
+    let keys = await stored();
+    if (!keys) {
       await db.query(
         "INSERT INTO settings (key, value) VALUES ('vapid', $1) ON CONFLICT (key) DO NOTHING",
-        [JSON.stringify({ publicKey, privateKey })],
+        [JSON.stringify(webpush.generateVAPIDKeys())],
       );
+      // read back: another instance starting at the same time may have stored its keys first
+      keys = await stored();
     }
+    ({ publicKey, privateKey } = keys);
   }
   webpush.setVapidDetails(cfg.vapidSubject, publicKey, privateKey);
 

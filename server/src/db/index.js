@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const schemaSql = fs.readFileSync(path.join(here, 'schema.sql'), 'utf8');
+const SCHEMA_LOCK = 5274001; // arbitrary, only has to be the same on every instance
 
 /**
  * Tiny database wrapper so the rest of the code only sees `query(text, params)`.
@@ -22,7 +23,10 @@ export async function createDb(cfg) {
     db = {
       kind: 'postgres',
       query: (text, params) => pool.query(text, params),
-      exec: (text) => pool.query(text),
+      // CREATE TABLE IF NOT EXISTS can still fail when two instances run it at the same
+      // moment on an empty database, so they take turns. A multi-statement query is one
+      // transaction, and the lock is released when it ends.
+      migrate: (text) => pool.query(`SELECT pg_advisory_xact_lock(${SCHEMA_LOCK});\n${text}`),
       close: () => pool.end(),
     };
   } else {
@@ -38,10 +42,10 @@ export async function createDb(cfg) {
     db = {
       kind: 'pglite',
       query: (text, params) => pglite.query(text, params),
-      exec: (text) => pglite.exec(text),
+      migrate: (text) => pglite.exec(text),
       close: () => pglite.close(),
     };
   }
-  await db.exec(schemaSql);
+  await db.migrate(schemaSql);
   return db;
 }

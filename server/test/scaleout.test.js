@@ -2,11 +2,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import RedisMock from 'ioredis-mock';
 import request from 'supertest';
 import { createDb } from '../src/db/index.js';
+import { createPush } from '../src/push.js';
 import { startServer } from '../src/server.js';
 import { openSocket, quietLog } from './helpers.js';
 
 // G1: two hub instances behind a load balancer, sharing Postgres and Redis pub/sub.
-// Uses an in-process Redis mock; in production REDIS_URL points at a real Redis.
+// Uses an in-process Redis mock; CI repeats this against real Redis and
+// Postgres with two server processes (scripts/scaleout-check.js).
 let db; let a; let b;
 
 const boot = (instanceId) => startServer(
@@ -31,6 +33,14 @@ afterAll(async () => {
 const ws = (app, q) => `ws://127.0.0.1:${app.port}/ws?${q}`;
 
 describe('two instances over redis pub/sub', () => {
+  it('instances starting together on an empty database agree on the web push keys', async () => {
+    const fresh = await createDb({ pgliteDir: 'memory', databaseUrl: '' });
+    const cfg = { vapidPublicKey: '', vapidPrivateKey: '', vapidSubject: 'mailto:admin@krikbuzz.test' };
+    const [one, two] = await Promise.all([createPush({ cfg, db: fresh }), createPush({ cfg, db: fresh })]);
+    expect(one.publicKey).toBe(two.publicKey);
+    await fresh.close();
+  });
+
   it('only one instance holds the simulator lock', async () => {
     expect(await a.ctx.bus.acquireLock('krikbuzz:sim:demo', 'instance-a', 10_000)).toBe(true);
     expect(await b.ctx.bus.acquireLock('krikbuzz:sim:demo', 'instance-b', 10_000)).toBe(false);
