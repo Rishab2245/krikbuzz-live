@@ -36,7 +36,7 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 | M5 Chat rate limit (429) and moderation (422) | Done; rate limit and local filter verified live. The AI layer is tested with a fake LLM and needs `LLM_API_KEY` | `predictions-chat.test.js`, `ai.test.js` |
 | M6 AI commentary that never blocks, grounded Ask with refusals | Done; Ask, refusals and template commentary verified live. LLM wording needs `LLM_API_KEY` | `ai.test.js`, `contract.test.js`, `scripts/llm-smoke.js` |
 | M7 UX and accessibility | Done; keyboard focus styles, ARIA roles and labels, live regions, reduced motion, dark mode | Manual checks only, no automated UI tests |
-| G1 Two instances over Redis | **Partial**: works in tests against `ioredis-mock`; `docker-compose.yml` sets up two instances with a real Redis, but that run is still to be verified. The live site runs one instance without Redis | `scaleout.test.js` |
+| G1 Two instances over Redis | Done, verified in CI with real Redis 7 and Postgres 16: two server processes, plus the full `docker-compose.yml` stack behind nginx. The live site runs one instance without Redis | `scaleout.test.js` (mock), `scripts/scaleout-check.js` and the compose load test (CI) |
 | G2 AI innings summary with 3 highlights | Done; template version verified live, LLM wording needs `LLM_API_KEY` | `ai.test.js` |
 | Bonus: wicket push | Done; delivery to a device has no automated test | – |
 | Bonus: offline PWA | Done; no automated test | – |
@@ -200,8 +200,9 @@ Measured locally, one instance served 50 clients with p99 latency of 7 ms (see T
 ## Testing
 
 ```bash
-npm test                                              # 120 tests, ~30 s, no external services needed
+npm test                                              # 121 tests, ~30 s, no external services needed
 node server/scripts/loadtest.js http://localhost:4000 50 30
+node server/scripts/scaleout-check.js http://localhost:4001 http://localhost:4002   # two instances, same DATABASE_URL and REDIS_URL
 LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 ```
 
@@ -212,13 +213,17 @@ LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 | `realtime.test.js` | fan-out to 20 sockets under 1 s; reconnect replay in order; big gaps served from the db; balls arriving *during* replay never duplicated or dropped; commentary sent after its ball |
 | `predictions-chat.test.js` | locking, duplicates under a parallel burst, 10/3/0 scoring, leaderboard, chat 401/201/422/429 |
 | `ai.test.js` | intent routing, grounded answers, refusals, rejection of invented or misplaced numbers, moderation layers, commentary queue never blocking |
-| `scaleout.test.js` | two instances over Redis pub/sub: one simulator leader, cross-instance fan-out and replay, shared chat rate limit |
+| `scaleout.test.js` | two instances over Redis pub/sub: one simulator leader, cross-instance fan-out and replay, shared chat rate limit (Redis mock); web push keys agreed at startup |
 | `winprob.test.js` | win-probability model sanity and determinism, chart series, partnerships adding up to the innings total |
 | `pacing.test.js` | the ball gap never reaches 3 s at the default pace, and is longer after wickets than dots |
 | `engine.test.js` | admin safeguards: a pause ends after 2 minutes, speed changes can't hold back the next ball, always a ball within 3 s |
 | `metrics.test.js` | `/api/metrics` counts fan-out, socket writes, chat outcomes and Ask sources |
 
-CI (`.github/workflows/ci.yml`) runs the suite, builds the client, boots the real server and runs a 40-client load test with reconnects on every push.
+CI (`.github/workflows/ci.yml`) runs three jobs on every push:
+
+- **test**: runs the suite, builds the client, boots the real server and runs a 40-client load test with reconnects.
+- **scaleout** (G1): starts two server processes at the same moment on an empty Postgres 16 with a real Redis 7, then runs `scripts/scaleout-check.js`. It checks that exactly one instance drives the match, 20 clients split across both get identical balls with no gaps in under 1 s, an account made on A can log in on B, the 6th chat message gets 429 when messages alternate between A and B, and a fan who drops from A and reconnects to B gets every missed ball.
+- **compose**: builds and starts `docker-compose.yml` and runs the 40-client load test through nginx.
 
 Load test against the deployed Render instance (50 clients for 45 s from India to Oregon; 17 dropped and reconnected mid-test):
 
@@ -279,7 +284,7 @@ server/src
   liveState.js per-instance cache of the current game's scorecard
   predictions.js, push.js, auth.js, metrics.js, app.js (routes), server.js (wiring)
 server/test    vitest suites (see above)
-server/scripts loadtest.js, llm-smoke.js
+server/scripts loadtest.js, scaleout-check.js, llm-smoke.js
 client/src     React app: useMatchFeed.js (fetch + socket + reconnect), components/
 ```
 
@@ -288,4 +293,6 @@ client/src     React app: useMatchFeed.js (fetch + socket + reconnect), componen
 - The demo match is the only match. The data model (match id on every table) supports more.
 - JWTs are stateless (7-day expiry). Roles are re-read from the database on each request (cached for 30 s), so demoting an admin takes effect quickly. There's no refresh-token rotation.
 - Without Redis the chat rate limit is per instance. With `REDIS_URL` set it's a shared sliding window.
+- With several instances, the admin controls (`/simulate`) only work on the instance driving the match. Behind a load balancer a request can reach the other one, where pause and speed have no effect and step or inject can fail. The fix is to forward admin commands over Redis.
+- If the instance driving the match stops, another takes over once its lock expires, so the feed can pause for up to about 13 seconds. Fans miss no balls.
 - Moderation fails open to the local filter when the LLM is unavailable.

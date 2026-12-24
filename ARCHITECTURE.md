@@ -94,7 +94,8 @@ sequenceDiagram
 - **Write, then publish.** A fan can never see a ball that isn't in the database, which is what makes reconnect replay exact.
 - **Nothing slow sits before the next ball.** The LLM, prediction settlement and push all run after publish. If the model is slow, the ball still goes out on time and its commentary follows (or a template line does).
 - **Pacing.** The gap before the next ball is 2.0–2.75 s: shorter after dots, longer after boundaries, wickets and the end of an over, never 3 s (the brief's limit).
-- **One driver.** With Redis, `SET NX PX` on `krikbuzz:sim:demo` makes exactly one instance the engine. If it dies, the lock expires and another instance resumes from the last stored `engine_state`.
+- **One driver.** With Redis, `SET NX PX` on `krikbuzz:sim:demo` makes exactly one instance the engine. If it dies, the lock expires (10 s or slightly more) and another instance resumes from the last stored `engine_state`.
+- **Starting together.** Instances can boot at the same moment on an empty database: a Postgres advisory lock makes them create the schema one at a time, and they all read back the same stored web push keys.
 
 ## 5. Reconnect without gaps
 
@@ -153,5 +154,5 @@ Commentary is generated once per ball, not once per fan, so AI cost doesn't grow
 
 - `GET /api/metrics` (Prometheus text): fan-out latency histogram, sockets, messages sent, slow consumers dropped, AI vs template commentary, chat outcomes, Ask sources.
 - `GET /api/health/details`: instance, database, bus, LLM status, engine state and next ball delay.
-- CI (`.github/workflows/ci.yml`) runs 120 tests, builds the client, boots the real server and load-tests it with 40 clients and reconnects on every push.
+- CI (`.github/workflows/ci.yml`) runs on every push: 121 tests, a client build and a 40-client load test with reconnects; two server processes on real Redis and Postgres checked by `scripts/scaleout-check.js`; and the `docker-compose.yml` stack load-tested through nginx.
 - Deployed on Render from `render.yaml` (web service + Postgres). The server pings its own URL every 10 minutes so the free instance never sleeps mid-match.
