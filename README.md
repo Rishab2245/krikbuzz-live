@@ -7,7 +7,7 @@
 A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.75 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
 - **Stack:** Node 22 + Express 5, `ws`, Postgres (embedded PGlite locally, any Postgres in production), optional Redis pub/sub, React 19 + Vite, any OpenAI-compatible LLM (Groq, Gemini, OpenRouter, Ollama...)
-- **Tests:** 120 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus a 50-client load test that CI runs against the real server on every push
+- **Tests:** 121 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus load tests and a two-instance check on real Redis and Postgres that CI runs on every push
 
 ## What a fan sees
 
