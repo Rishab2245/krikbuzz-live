@@ -220,7 +220,7 @@ LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 | `pacing.test.js` | the ball gap never reaches 3 s at the default pace, and is longer after wickets than dots |
 | `engine.test.js` | admin safeguards: a pause ends after 2 minutes, speed changes can't hold back the next ball, always a ball within 3 s |
 | `metrics.test.js` | `/api/metrics` counts fan-out, socket writes, chat outcomes and Ask sources |
-| `e2e/tests/match.spec.js` | in Chromium, against the real server: the scoreboard and feed update live; sign up through the dialog; a prediction for the next over is locked, followed live, then scored; chat posts, and an abusive message shows why it was blocked; Ask answers the score and refuses the election; the three charts; the dark theme survives a reload; no tab scrolls sideways on a 375px phone |
+| `e2e/tests/match.spec.js` | in Chromium, against the real server: the scoreboard and feed update live; sign up through the dialog; a prediction for the next over is locked, followed live, then scored; chat posts, and an abusive message shows why it was blocked; Ask answers the score and refuses the election; the three charts; the dark theme survives a reload; no tab scrolls sideways on a 375px or 320px phone |
 | `e2e/tests/a11y.spec.js` | axe on every tab, the login and signup dialog and the phone layout, in light and dark: fails on any serious or critical violation (contrast, labels, roles). axe can't judge text on the scoreboard's gradient or one-character ball chips, so those colours are chosen by hand |
 
 CI (`.github/workflows/ci.yml`) runs four jobs on every push:

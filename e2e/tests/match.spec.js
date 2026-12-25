@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { newFan, openAsFan, openMatch, openTab } from './helpers.js';
+import { newFan, openAsFan, openMatch, openTab, waitForNextOver } from './helpers.js';
 
 test('the scoreboard is live and the feed keeps updating', async ({ page }) => {
   await openMatch(page);
@@ -37,12 +37,7 @@ test('a prediction for the next over is locked in, then followed live', async ({
   await openAsFan(page);
   await openTab(page, 'Predict');
 
-  // Start early in an over, so the next one doesn't begin while we're choosing.
-  // The hint is missing during the last over of an innings; wait that out.
-  await expect(page.locator('.lock-hint')).toHaveText(/Locks in [456] balls/, { timeout: 20_000 });
-  const option = page.locator('.predict select').locator('option:checked');
-  await expect(option).toContainText('next');
-  const [, innings, over] = (await option.innerText()).match(/Innings (\d), over (\d+)/);
+  const { innings, over } = await waitForNextOver(page);
   await page.getByRole('radio', { name: /6 – 10/ }).check();
   await page.getByRole('button', { name: 'Lock prediction' }).click();
 
@@ -133,8 +128,11 @@ test.describe('on a 375px phone', () => {
     await openAsFan(page, { name: 'Venkataraghavan Subramaniam Iyer' });
     for (const name of ['Live', 'Scorecard', 'Charts', 'Predict', 'Leaders', 'Chat', 'Ask']) {
       await openTab(page, name);
-      const width = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(width, `${name} tab`).toBeLessThanOrEqual(375);
+      for (const phone of [320, 375]) {
+        await page.setViewportSize({ width: phone, height: 812 });
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(width, `${name} tab at ${phone}px`).toBeLessThanOrEqual(phone);
+      }
     }
   });
 });

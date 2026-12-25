@@ -28,6 +28,23 @@ export async function openAsFan(page, details = {}) {
   return fan;
 }
 
+/**
+ * Waits for the start of an over, so the next one can be predicted before it begins, and returns
+ * that next over. Skips the end of a game: a new game clears the list of predictions.
+ */
+export async function waitForNextOver(page) {
+  let next;
+  await expect.poll(async () => page.evaluate(() => ({
+    hint: document.querySelector('.lock-hint')?.textContent ?? '',
+    option: document.querySelector('.predict select')?.selectedOptions[0]?.textContent ?? '',
+  })).then(({ hint, option }) => {
+    const m = option.match(/Innings (\d), over (\d+) .*next/);
+    next = m && { innings: Number(m[1]), over: Number(m[2]) };
+    return Boolean(next) && /[456] balls/.test(hint) && !(next.innings === 2 && next.over > 7);
+  }), { intervals: [100], timeout: 25_000 }).toBe(true);
+  return next;
+}
+
 export const openTab = async (page, name) => {
   const tab = page.getByRole('tab', { name, exact: true });
   await tab.click();

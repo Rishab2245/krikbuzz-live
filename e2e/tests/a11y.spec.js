@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { openAsFan, openMatch, openTab } from './helpers.js';
+import { openAsFan, openMatch, openTab, waitForNextOver } from './helpers.js';
 
 // Without animations: a feed row that is still fading in would fail the contrast check.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -48,12 +48,13 @@ for (const colorScheme of ['light', 'dark']) {
     });
 
     test('predictions and leaderboard', async ({ page }) => {
+      test.setTimeout(75_000);
       await openAsFan(page);
       await openTab(page, 'Predict');
-      await expect(page.locator('.lock-hint')).toHaveText(/Locks in [456] balls/, { timeout: 20_000 });
+      await waitForNextOver(page);
       await page.getByRole('radio', { name: /11\+/ }).check();
       await check(page, 'Predict, choosing');
-      await expect(page.locator('.lock-hint')).toHaveText(/Locks in [456] balls/, { timeout: 20_000 });
+      await waitForNextOver(page);
       await page.getByRole('radio', { name: /11\+/ }).check();
       await page.getByRole('button', { name: 'Lock prediction' }).click();
       // an axe run can outlast an over at this speed, so scan as soon as the over is live
