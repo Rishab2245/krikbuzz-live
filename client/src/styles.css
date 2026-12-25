@@ -375,6 +375,16 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .topbar .btn-small { padding-inline: 10px; }
   /* no room for the name next to Log out: keep it for screen readers only */
   .user-name { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); }
+  /* the buttons keep their size; on very narrow screens or with wide fonts the title gives way */
+  .topbar-actions { flex-shrink: 0; }
+  .brand { min-width: 0; }
+  .brand img { flex-shrink: 0; }
+  .brand span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 360px) {
+  .topbar { gap: 6px; }
+  .brand { gap: 6px; font-size: 0.88rem; }
+  .brand img { width: 28px; height: 28px; }
 }
 
 .brand-logo { width: 40px; height: 40px; padding: 3px; border-radius: 50%; background: var(--cream); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); object-fit: contain; }
