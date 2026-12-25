@@ -34,7 +34,7 @@ function chipClass(chip) {
 export function BallChip({ ball, chip }) {
   const c = chip ?? ballChip(ball);
   const label = c === '0' ? 'dot ball' : c === 'W' ? 'wicket' : c;
-  return <span className={chipClass(c)} aria-label={label}>{c === '0' ? '•' : c}</span>;
+  return <span className={chipClass(c)} role="img" aria-label={label}>{c === '0' ? '•' : c}</span>;
 }
 
 async function shareScore(text, onShared) {
@@ -126,7 +126,7 @@ export default function Scoreboard({ scorecard, match, loading, lastBall, overs 
           <ul className="sb-batters" aria-label="Batters at the crease">
             {batters.map((b, i) => (
               <li key={b.name}>
-                <span>{b.name}{i === 0 ? <span className="striker" aria-label="on strike">*</span> : null}</span>
+                <span>{b.name}{i === 0 ? <span className="striker" role="img" aria-label="on strike">*</span> : null}</span>
                 <span className="num">{b.runs} <span className="muted">({b.balls})</span></span>
               </li>
             ))}
@@ -141,7 +141,7 @@ export default function Scoreboard({ scorecard, match, loading, lastBall, overs 
       )}
 
       {c?.thisOver?.length > 0 && (
-        <div className="sb-over" aria-label="This over">
+        <div className="sb-over" role="group" aria-label="This over">
           <span className="muted small">This over</span>
           <div className="chips">{c.thisOver.map((chip, i) => <BallChip key={i} chip={chip} />)}</div>
         </div>

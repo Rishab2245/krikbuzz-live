@@ -83,9 +83,9 @@ export default function Ask({ matchId }) {
         )}
         <button className="btn btn-primary" type="submit" disabled={busy || question.trim().length < 2}>{busy ? '…' : 'Ask'}</button>
       </form>
-      <div className="suggestions" role="list">
+      <div className="suggestions" role="group" aria-label="Suggested questions">
         {SUGGESTIONS.map((s) => (
-          <button key={s} type="button" role="listitem" className="suggestion" onClick={() => ask(s)} disabled={busy}>{s}</button>
+          <button key={s} type="button" className="suggestion" onClick={() => ask(s)} disabled={busy}>{s}</button>
         ))}
       </div>
       <label className="toggle small">

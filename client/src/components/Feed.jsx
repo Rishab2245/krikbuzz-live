@@ -66,8 +66,9 @@ export default function Feed({ balls, summaries, loading }) {
           {b.commentary ? (
             <p className="feed-comm">{b.commentary}</p>
           ) : (
-            <p className="feed-comm pending" aria-label="Commentary loading">
-              <span className="dots"><span /><span /><span /></span>
+            <p className="feed-comm pending">
+              <span className="sr-only">Commentary loading</span>
+              <span className="dots" aria-hidden="true"><span /><span /><span /></span>
             </p>
           )}
         </div>
