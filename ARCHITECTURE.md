@@ -154,5 +154,5 @@ Commentary is generated once per ball, not once per fan, so AI cost doesn't grow
 
 - `GET /api/metrics` (Prometheus text): fan-out latency histogram, sockets, messages sent, slow consumers dropped, AI vs template commentary, chat outcomes, Ask sources.
 - `GET /api/health/details`: instance, database, bus, LLM status, engine state and next ball delay.
-- CI (`.github/workflows/ci.yml`) runs on every push: 121 tests, a client build and a 40-client load test with reconnects; two server processes on real Redis and Postgres checked by `scripts/scaleout-check.js`; and the `docker-compose.yml` stack load-tested through nginx.
+- CI (`.github/workflows/ci.yml`) runs on every push: 121 tests, a client build and a 40-client load test with reconnects; 18 browser tests with axe accessibility checks (`e2e/`); two server processes on real Redis and Postgres checked by `scripts/scaleout-check.js`; and the `docker-compose.yml` stack load-tested through nginx.
 - Deployed on Render from `render.yaml` (web service + Postgres). The server pings its own URL every 10 minutes so the free instance never sleeps mid-match.

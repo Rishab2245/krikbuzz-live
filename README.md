@@ -7,7 +7,7 @@
 A real-time cricket match centre. An always-live simulated match (`demo`) bowls a ball roughly every 2–2.75 seconds, forever. Every ball is stored with a sequence number and pushed to every connected fan over WebSockets. Fans who drop off get every missed ball, in order, when they reconnect. Around the feed there's AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match".
 
 - **Stack:** Node 22 + Express 5, `ws`, Postgres (embedded PGlite locally, any Postgres in production), optional Redis pub/sub, React 19 + Vite, any OpenAI-compatible LLM (Groq, Gemini, OpenRouter, Ollama...)
-- **Tests:** 121 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics) plus load tests and a two-instance check on real Redis and Postgres that CI runs on every push
+- **Tests:** 121 server tests (unit, contract, WebSocket replay, two-instance scale-out, win-probability model, metrics), 18 browser tests (Playwright, with axe accessibility checks), plus load tests and a two-instance check on real Redis and Postgres. CI runs all of them on every push
 
 ## What a fan sees
 
@@ -25,7 +25,7 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 
 ## Feature status
 
-"Verified live" means checked against the deployed site on 23 December 2026. Test files are in `server/test`.
+"Verified live" means checked against the deployed site on 23 December 2026. Test files are in `server/test`, browser tests in `e2e/tests`.
 
 | Brief item | Status | Where it's tested |
 |---|---|---|
@@ -35,7 +35,7 @@ A real-time cricket match centre. An always-live simulated match (`demo`) bowls 
 | M4 Predictions and leaderboard | Done, verified live | `predictions-chat.test.js` |
 | M5 Chat rate limit (429) and moderation (422) | Done; rate limit and local filter verified live. The AI layer is tested with a fake LLM and needs `LLM_API_KEY` | `predictions-chat.test.js`, `ai.test.js` |
 | M6 AI commentary that never blocks, grounded Ask with refusals | Done; Ask, refusals and template commentary verified live. LLM wording needs `LLM_API_KEY` | `ai.test.js`, `contract.test.js`, `scripts/llm-smoke.js` |
-| M7 UX and accessibility | Done; keyboard focus styles, ARIA roles and labels, live regions, reduced motion, dark mode | Manual checks only, no automated UI tests |
+| M7 UX and accessibility | Done; keyboard focus styles, ARIA roles and labels, live regions, reduced motion, dark mode. Every tab and the login dialog have no serious or critical axe violations in light or dark; screen readers were not tested | `e2e/tests/match.spec.js`, `e2e/tests/a11y.spec.js` (also run in CI) |
 | G1 Two instances over Redis | Done, verified in CI with real Redis 7 and Postgres 16: two server processes, plus the full `docker-compose.yml` stack behind nginx. The live site runs one instance without Redis | `scaleout.test.js` (mock), `scripts/scaleout-check.js` and the compose load test (CI) |
 | G2 AI innings summary with 3 highlights | Done; template version verified live, LLM wording needs `LLM_API_KEY` | `ai.test.js` |
 | Bonus: wicket push | Done; delivery to a device has no automated test | – |
@@ -201,6 +201,8 @@ Measured locally, one instance served 50 clients with p99 latency of 7 ms (see T
 
 ```bash
 npm test                                              # 121 tests, ~30 s, no external services needed
+npm ci --prefix e2e && (cd e2e && npx playwright install chromium)   # once, for the browser tests
+npm run test:e2e                                      # 18 tests, ~1 min: builds the client and starts its own server on port 4000 (E2E_PORT to change)
 node server/scripts/loadtest.js http://localhost:4000 50 30
 node server/scripts/scaleout-check.js http://localhost:4001 http://localhost:4002   # two instances, same DATABASE_URL and REDIS_URL
 LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
@@ -218,10 +220,13 @@ LLM_BASE_URL=... LLM_MODEL=... node server/scripts/llm-smoke.js
 | `pacing.test.js` | the ball gap never reaches 3 s at the default pace, and is longer after wickets than dots |
 | `engine.test.js` | admin safeguards: a pause ends after 2 minutes, speed changes can't hold back the next ball, always a ball within 3 s |
 | `metrics.test.js` | `/api/metrics` counts fan-out, socket writes, chat outcomes and Ask sources |
+| `e2e/tests/match.spec.js` | in Chromium, against the real server: the scoreboard and feed update live; sign up through the dialog; a prediction for the next over is locked, followed live, then scored; chat posts, and an abusive message shows why it was blocked; Ask answers the score and refuses the election; the three charts; the dark theme survives a reload; no tab scrolls sideways on a 375px phone |
+| `e2e/tests/a11y.spec.js` | axe on every tab, the login and signup dialog and the phone layout, in light and dark: fails on any serious or critical violation (contrast, labels, roles). axe can't judge text on the scoreboard's gradient or one-character ball chips, so those colours are chosen by hand |
 
-CI (`.github/workflows/ci.yml`) runs three jobs on every push:
+CI (`.github/workflows/ci.yml`) runs four jobs on every push:
 
 - **test**: runs the suite, builds the client, boots the real server and runs a 40-client load test with reconnects.
+- **e2e** (M7): installs Chromium, builds the client, starts the server with a ball about every 0.4 s and runs the browser and axe tests. The Playwright report is kept when a test fails.
 - **scaleout** (G1): starts two server processes at the same moment on an empty Postgres 16 with a real Redis 7, then runs `scripts/scaleout-check.js`. It checks that exactly one instance drives the match, 20 clients split across both get identical balls with no gaps in under 1 s, an account made on A can log in on B, the 6th chat message gets 429 when messages alternate between A and B, and a fan who drops from A and reconnects to B gets every missed ball.
 - **compose**: builds and starts `docker-compose.yml` and runs the 40-client load test through nginx.
 
@@ -285,6 +290,7 @@ server/src
   predictions.js, push.js, auth.js, metrics.js, app.js (routes), server.js (wiring)
 server/test    vitest suites (see above)
 server/scripts loadtest.js, scaleout-check.js, llm-smoke.js
+e2e/           Playwright browser tests and axe checks (own package.json)
 client/src     React app: useMatchFeed.js (fetch + socket + reconnect), components/
 ```
 
