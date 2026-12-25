@@ -60,9 +60,10 @@ table { border-collapse: collapse; width: 100%; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.01em; font-size: 1.05rem; }
 .brand em { font-style: normal; color: #ff8a8f; }
-.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.user-chip { display: flex; align-items: center; gap: 6px; }
+.topbar-actions { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.user-chip { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .user-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.topbar .btn { flex-shrink: 0; }
 .topbar .btn-ghost { color: var(--cream); border-color: rgba(255, 243, 224, 0.3); }
 .topbar .btn-icon { color: var(--cream); border-color: rgba(255, 243, 224, 0.3); background: transparent; }
 .topbar .btn-icon.active { background: var(--cream); color: var(--pitch); }
@@ -364,7 +365,7 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 
 /* keep the top bar on one line on small phones */
 .brand span, .btn { white-space: nowrap; }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .topbar { gap: 8px; padding-inline: 10px; }
   .brand { font-size: 0.98rem; }
   .brand img { width: 34px; height: 34px; }
@@ -372,6 +373,8 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .conn-text { display: none; }
   .topbar-actions { gap: 6px; }
   .topbar .btn-small { padding-inline: 10px; }
+  /* no room for the name next to Log out: keep it for screen readers only */
+  .user-name { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); }
 }
 
 .brand-logo { width: 40px; height: 40px; padding: 3px; border-radius: 50%; background: var(--cream); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); object-fit: contain; }
