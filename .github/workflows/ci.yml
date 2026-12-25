@@ -41,6 +41,45 @@ jobs:
         if: always()
         run: cat server.log || true
 
+  # M7: a real browser against the built client and the real server (e2e/playwright.config.js starts it)
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+            e2e/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci --prefix server
+          npm ci --prefix client
+          npm ci --prefix e2e
+
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Build the client
+        run: npm run build --prefix client
+
+      - name: Browser and accessibility tests
+        run: npm test --prefix e2e
+
+      - name: Keep the report when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 7
+
   # G1: two real server processes sharing a real Postgres and a real Redis
   scaleout:
     runs-on: ubuntu-latest
