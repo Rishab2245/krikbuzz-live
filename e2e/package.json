@@ -1,0 +1,14 @@
+{
+  "name": "krikbuzz-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for Krikbuzz Live: Playwright and axe against the real server and the built client",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
+  }
+}

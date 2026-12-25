@@ -9,6 +9,7 @@
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
     "test": "npm test --prefix server",
+    "test:e2e": "npm run build && npm test --prefix e2e",
     "loadtest": "node server/scripts/loadtest.js",
     "llm-smoke": "node server/scripts/llm-smoke.js"
   },

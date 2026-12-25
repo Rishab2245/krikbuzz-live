@@ -12,3 +12,7 @@ coverage/
 
 # private prep notes
 /notes/
+
+# playwright output
+/e2e/test-results/
+/e2e/playwright-report/
