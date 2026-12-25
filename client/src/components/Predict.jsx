@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 
 const BUCKETS = [
@@ -43,15 +43,19 @@ export default function Predict({ matchId, window: w, oversPerInnings, user, onN
   const [mine, setMine] = useState([]);
   const [innings, over] = choice;
 
-  // follow the window: if the selected over has started, jump to the next open one
+  // follow the window: if the selected over has started, jump to the next open one. A new game always
+  // starts again from its first over, or the last over of the old game would look open and stay selected.
+  const gameRef = useRef(w.game);
   const stillOpen = overOptions.some(([i, o]) => i === innings && o === over);
   useEffect(() => {
-    if (!stillOpen && overOptions.length) {
+    const newGame = gameRef.current !== w.game;
+    gameRef.current = w.game;
+    if ((newGame || !stillOpen) && overOptions.length) {
       setChoice(overOptions[0]);
       setBucket(null);
       setMsg(null); // the confirmation was about an over that has now started
     }
-  }, [stillOpen, overOptions]);
+  }, [stillOpen, overOptions, w.game]);
 
   useEffect(() => {
     if (!user) { setMine([]); return; }
