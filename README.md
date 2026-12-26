@@ -88,7 +88,7 @@ LLM_MODEL=llama-3.1-8b-instant
 
 ## Architecture
 
-The full design write-up (data model, life of a ball, AI guardrails, security, scaling) is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The full design write-up (data model, life of a ball, AI guardrails, security, scaling, trade-offs) is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
@@ -230,12 +230,12 @@ CI (`.github/workflows/ci.yml`) runs four jobs on every push:
 - **scaleout** (G1): starts two server processes at the same moment on an empty Postgres 16 with a real Redis 7, then runs `scripts/scaleout-check.js`. It checks that exactly one instance drives the match, 20 clients split across both get identical balls with no gaps in under 1 s, an account made on A can log in on B, the 6th chat message gets 429 when messages alternate between A and B, and a fan who drops from A and reconnects to B gets every missed ball.
 - **compose**: builds and starts `docker-compose.yml` and runs the 40-client load test through nginx.
 
-Load test against the deployed Render instance (50 clients for 45 s from India to Oregon; 17 dropped and reconnected mid-test):
+Load test against the deployed Render instance (26 December 2026, 50 clients for 45 s from India to Oregon; 17 dropped and reconnected mid-test):
 
 ```
-latency ms  p50=153  p95=211  p99=225  max=339
+latency ms  p50=143  p95=175  p99=178  max=244
 deliveries over 1000ms: 0
-every client ended on the same latest seq (202): true
+every client ended on the same latest seq (133500): true
 ordering: no gaps, no duplicates
 PASS
 ```
@@ -295,6 +295,8 @@ client/src     React app: useMatchFeed.js (fetch + socket + reconnect), componen
 ```
 
 ## Known limitations and trade-offs
+
+The reasoning behind the main design choices, and what each one costs, is in [ARCHITECTURE.md](ARCHITECTURE.md#12-trade-offs). Current limits:
 
 - The demo match is the only match. The data model (match id on every table) supports more.
 - JWTs are stateless (7-day expiry). Roles are re-read from the database on each request (cached for 30 s), so demoting an admin takes effect quickly. There's no refresh-token rotation.
