@@ -156,3 +156,20 @@ Commentary is generated once per ball, not once per fan, so AI cost doesn't grow
 - `GET /api/health/details`: instance, database, bus, LLM status, engine state and next ball delay.
 - CI (`.github/workflows/ci.yml`) runs on every push: 121 tests, a client build and a 40-client load test with reconnects; 18 browser tests with axe accessibility checks (`e2e/`); two server processes on real Redis and Postgres checked by `scripts/scaleout-check.js`; and the `docker-compose.yml` stack load-tested through nginx.
 - Deployed on Render from `render.yaml` (web service + Postgres). The server pings its own URL every 10 minutes so the free instance never sleeps mid-match.
+
+## 12. Trade-offs
+
+What was chosen, and what was given up for it.
+
+| Decision | What it buys | What it costs |
+|---|---|---|
+| **PGlite locally, Postgres in production** | no install to run or test, and the same SQL in both | PGlite is one process on one connection, so races between instances don't show up locally. CI runs two instances on real Postgres and Redis to cover that |
+| **Write, then publish** | a ball a fan has seen is always in the database, so replay is exact | every ball waits for one insert before it goes out, and if the database is down the match stops rather than sending balls that can't be replayed |
+| **600-ball replay ring in memory** | a normal reconnect costs no query, so a reconnect storm doesn't land on Postgres | some memory per instance, and the ring is empty after a restart. Older gaps, and the first reconnects after a deploy, read from the database |
+| **Moderation fails open to the local filter** | chat keeps working when the LLM is slow, down or not configured | during that time a politely worded insult that no local pattern matches gets through. Failing closed would block every fan because of a provider outage |
+| **The LLM only rewords facts the code computed** | scores, numbers, events and player names are checked, and anything that fails is replaced by the template or computed line | flatter commentary, and some good lines are thrown away. The checks cover facts, not colour: "through the covers" is decoration in both AI and template lines, because the simulator doesn't record where the ball went |
+| **Stateless JWT, no refresh rotation** | no session table, and any instance can verify a token | a stolen token works until it expires (7 days) and logout only happens in the browser. The role is re-read from the database with a 30 s cache, so a demotion doesn't wait for expiry |
+| **Render free plan** | a public deployment at no cost | one small instance without Redis. It would sleep after 15 minutes without traffic, so it pings itself every 10; if it does stop, the first visitor waits for a cold start. The free Postgres expires 30 days after creation, so a longer-lived deployment needs a paid or external database |
+| **3-second ball rule over realistic pace** | the feed is always moving and always testable | a real over takes minutes, this one takes about 15 seconds. The gap varies between 2.0 and 2.75 s so it still has some rhythm, and fans have less time to predict the next over |
+| **Early settlement only for 11+** | fans get points mid-over when the result can't change | the other buckets wait for the last ball, because any over below 11 can still move up. The real total is filled in at the end of the over |
+| **Monte Carlo win probability on the simulator's own model** | no training data, no fitted constants, and it matches how this match really behaves | it ignores who is batting or bowling, because the simulator does too, and it wouldn't transfer to real cricket. With 600 playouts it carries about ±2 points of sampling error; the fixed seed makes it repeatable, not more exact |
